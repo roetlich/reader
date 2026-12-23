@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#fbfaf6">
+    <title>Pace · Reader</title>
+    <link rel="icon" href="./pace.svg">
+    <link rel="preload" id="webassembly">
+    <script type="importmap"></script>
+    <script type="module" src="main#[.{fingerprint}].js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #fbfaf6; }
+        #out { width: 100vw; height: 100dvh; }
+        .avalonia-splash { height: 100%; display: grid; place-content: center; pointer-events: none; }
+        .splash-close { display: none; }
+    </style>
+</head>
+<body>
+    <div id="out">
+        <div class="avalonia-splash"><img src="./pace.svg" width="72" alt="Loading Pace"></div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,156 @@
+using System.Numerics;
+using Pace.Core;
+
+namespace Pace.Tests;
+
+[Trait("Category", "unit")]
+public sealed class UnitTests
+{
+    [Fact]
+    public void PreviousRestartsThenStepsBackAcrossQuotedSentencesAndSoftWraps()
+    {
+        var document = new ReadingDocument("Dr. Rivera paid 3.14. “Is this\nreally it?”\nYes!\n\nEpilogue", "story");
+        var reader = new ReadingSession(document);
+        Assert.Equal("Dr. Rivera paid 3.14.", document.TextOf(reader.Sentence));
+        reader.Next();
+        Assert.Equal("“Is this\nreally it?”", document.TextOf(reader.Sentence));
+        reader.Play();
+        reader.Advance();
+        Assert.Equal("this", reader.CurrentText.ToString());
+        reader.Previous();
+        Assert.False(reader.Playing);
+        Assert.Equal("“Is", reader.CurrentText.ToString());
+        reader.Previous();
+        Assert.Equal(0, reader.Index);
+        reader.Next();
+        reader.Next();
+        Assert.Equal("Yes!", reader.CurrentText.ToString());
+        reader.Next();
+        Assert.False(reader.CanGoNext);
+        Assert.Equal("Epilogue", reader.CurrentText.ToString());
+    }
+
+    [Fact]
+    public void FinalWordStaysForItsFullDwellAndReplayResets()
+    {
+        var reader = new ReadingSession(new("One two.", "short"));
+        reader.Play();
+        reader.Advance();
+        Assert.True(reader.Playing);
+        Assert.Equal("two.", reader.CurrentText.ToString());
+        reader.Advance();
+        Assert.True(reader.Finished);
+        Assert.False(reader.Playing);
+        Assert.Equal(1, reader.Index);
+        reader.Play();
+        Assert.False(reader.Finished);
+        Assert.Equal(0, reader.Index);
+        reader.Pause();
+        reader.Advance();
+        Assert.Equal(0, reader.Index);
+    }
+
+    [Fact]
+    public void ExcerptsRetainTheCurrentWordAndNeverLeakTheNextSentence()
+    {
+        var document = new ReadingDocument("Before. One two three four five six seven eight. After.", "text");
+        for (var i = 1; i <= 8; i++)
+        {
+            var visible = document.Excerpt(i, 16);
+            Assert.InRange(i, visible.Start, visible.End - 1);
+            Assert.InRange(visible.Start, 1, 8);
+            Assert.InRange(visible.End, 2, 9);
+            Assert.InRange(document.TextOf(visible).Length, 7, 16);
+        }
+        Assert.Equal("three", document.TextOf(document.Excerpt(3, 2)));
+    }
+
+    [Fact]
+    public void PastedProseAndCodeHaveIndependentBoundariesAndOriginalOffsets()
+    {
+        var document = new ReadingDocument("Think (again) carefully.\nvar parseHTTPResponse_v2 = 4.25;\n\n" +
+            "```js\n  if (x !== null) return \"hello world\"; // test\n```\nAnother thought!", "pasted");
+        var reader = new ReadingSession(document);
+        Assert.Equal("Think (again) carefully.", document.TextOf(reader.Sentence));
+        reader.Next();
+        Assert.Equal("var parseHTTPResponse_v2 = 4.25;", document.TextOf(reader.Sentence));
+        var pieces = document.Tokens.Skip(reader.Index).Take(8).Select(t => document.AsSpan(t).ToString());
+        Assert.Equal(["var", "parse", "HTTP", "Response", "_v2", "=", "4.25", ";"], pieces);
+        reader.Next();
+        Assert.Equal("if (x !== null) return \"hello world\"; // test", document.TextOf(reader.Sentence));
+        Assert.Contains(document.Tokens, token => token.Kind == TokenKind.Operator && document.AsSpan(token) is "!==");
+        Assert.Contains(document.Tokens, token => token.Kind == TokenKind.String && document.AsSpan(token) is "world\"");
+        reader.Next();
+        Assert.Equal("Another thought!", document.TextOf(reader.Sentence));
+        reader.Previous();
+        Assert.Equal(TokenKind.Keyword, reader.Current.Kind);
+        Assert.Equal("if", reader.CurrentText.ToString());
+    }
+
+    [Theory]
+    [InlineData("“river,”", "v")]
+    [InlineData("aa\u0301a", "a\u0301")]
+    [InlineData("👩‍🚀", "👩‍🚀")]
+    [InlineData("coöperate", "p")]
+    [InlineData("👋my", "m")]
+    [InlineData("→", "→")]
+    public void AnchorAlwaysSelectsAnIntactTextElement(string text, string expected) =>
+        Assert.Equal(expected, text[Pacing.Focus(text)]);
+
+    [Fact]
+    public void AdaptiveTimingFollowsPublishedExampleAndDoesNotDiscountNegationOrCode()
+    {
+        var session = new ReadingSession(new("The river, not philosophy.", "sentence"));
+        var settings = new ReaderSettings();
+        session.Play();
+        foreach (var milliseconds in new[] { 282, 330, 300, 414 })
+        {
+            Assert.Equal(milliseconds, session.Delay(settings).TotalMilliseconds, 3);
+            Assert.Equal(300, session.Delay(settings with { AdaptiveTiming = false }).TotalMilliseconds);
+            session.Advance();
+        }
+        foreach (var item in new[] { "no", "never", "isn’t", "nicht", "pas", "or" })
+            Assert.True(Pacing.Duration(item, TokenKind.Text, false, settings).TotalMilliseconds >= 300);
+        Assert.Equal(300, Pacing.Duration("a", TokenKind.Identifier, false, settings).TotalMilliseconds);
+        Assert.Equal(300, Pacing.Duration("!=", TokenKind.Operator, false, settings).TotalMilliseconds);
+        Assert.True(Pacing.Duration("(", TokenKind.Operator, false, settings).TotalMilliseconds < 300);
+    }
+
+    [Fact]
+    public void AStrongBoundaryReplacesRatherThanStacksWithAWeakOne()
+    {
+        var slow = new ReaderSettings(WordsPerMinute: 80);
+        var fast = new ReaderSettings(WordsPerMinute: 400);
+        Assert.Equal(870, Pacing.Duration("end,", TokenKind.Text, true, slow).TotalMilliseconds);
+        Assert.Equal(200, Pacing.Duration("end,", TokenKind.Text, true, fast).TotalMilliseconds);
+        Assert.Equal(170, Pacing.Duration("end,", TokenKind.Text, false, fast).TotalMilliseconds);
+    }
+
+    [Fact]
+    public void VeryLongTokensNeverLoseACharacterOrSplitAGrapheme()
+    {
+        var text = new string('a', 31) + "👩‍🚀" + new string('b', 200);
+        var document = new ReadingDocument(text, "pasted");
+        Assert.EndsWith("👩‍🚀", document.AsSpan(document.Tokens[0]).ToString());
+        Assert.Equal(text, string.Concat(document.Tokens.Select(t => document.AsSpan(t).ToString())));
+        Assert.Equal(text, document.TextOf(document.SegmentAt(2)));
+    }
+
+    [Fact]
+    public void PeripheralMotionCompensatesForRotationAndSettlesBackToRest()
+    {
+        var filter = new MotionFilter();
+        var turn = filter.Update(new(new(0, 1, 0), Vector3.Zero, 0), 0.1);
+        Assert.True(turn.Left.X > 0 && turn.Left == turn.Right);
+        var landscape = new MotionFilter().Update(new(new(1, 0, 0), Vector3.Zero, 90), 0.1);
+        Assert.Equal(turn, landscape);
+
+        var braking = new MotionFilter().Update(new(Vector3.Zero, new(0, -2, 0), 0), 0.1);
+        Assert.True(braking.Left.Y < 0);
+        var roll = filter.Update(new(new(0, 0, 30), Vector3.Zero, 0), 0.5);
+        Assert.True(roll.Left.Y < 0 && roll.Right.Y > 0);
+        Assert.InRange(roll.Right.Length(), 0, 8);
+        var rest = filter.Update(new(new(0, 0.001f, 0), Vector3.Zero, 0), 0.8);
+        Assert.InRange(rest.Left.Length(), 0, 0.01f);
+    }
+}

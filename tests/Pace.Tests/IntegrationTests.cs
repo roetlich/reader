@@ -1,0 +1,129 @@
+using System.Net;
+using System.Text;
+using Pace.Core;
+
+namespace Pace.Tests;
+
+[Trait("Category", "integration")]
+public sealed class IntegrationTests
+{
+    [Fact]
+    public void SettingsRoundTripAndTolerateHandEditsWithoutDestroyingMalformedFiles()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new FileSettingsStore(root.FullName);
+            var file = Path.Combine(root.FullName, "settings.json");
+            Assert.True(store.Load().HoldToRead);
+            Assert.Contains("\"holdToRead\": true", File.ReadAllText(file));
+            File.WriteAllText(file, "{\n // slower study\n \"wordsPerMinute\": 1, \"landscapeControls\": \"left\", }");
+            var expected = new ReaderSettings(WordsPerMinute: 80, LandscapeControls: ControlSide.Left);
+            Assert.Equal(expected, store.Load());
+            var next = expected with { HoldToRead = false, MotionCues = true, Font = ReaderFont.OpenDyslexic, WordScale = 130 };
+            Assert.True(store.Save(next));
+            Assert.Equal(next, new FileSettingsStore(root.FullName).Load());
+            File.WriteAllText(file, "{broken");
+            Assert.Equal(new(), store.Load());
+            Assert.Equal("{broken", File.ReadAllText(file));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task FileStreamPreservesBomUnicodeAndCodeLineNavigation()
+    {
+        byte[] data = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("   total += 1;\r\n\r\n  // café. Deux phrases!\r\nvalue")];
+        await using var stream = new MemoryStream(data);
+        var reader = new ReadingSession(await ReadingDocument.FromStreamAsync(stream, "math.CS"));
+        Assert.Equal("total", reader.CurrentText.ToString());
+        reader.Next();
+        Assert.Equal(TokenKind.Comment, reader.Current.Kind);
+        Assert.Equal("// café. Deux phrases!", reader.Document.TextOf(reader.Sentence));
+        reader.Play();
+        reader.Advance();
+        reader.Previous();
+        Assert.Equal("//", reader.CurrentText.ToString());
+        reader.Previous();
+        Assert.Equal(0, reader.Index);
+    }
+
+    [Fact]
+    public async Task RejectsUnreadableFiles()
+    {
+        foreach (byte[] invalid in new byte[][] { [], [0x20, 0x0d], [0x61, 0, 0x62], [0xc3, 0x28] })
+        {
+            await using var stream = new MemoryStream(invalid);
+            await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "broken.txt"));
+        }
+    }
+
+    [Theory]
+    [InlineData("Das Haus steht an einer kleinen Straße in der Nähe meiner Schule.", "de")]
+    [InlineData("La maison était située au bord de la rivière dans un petit village.", "fr")]
+    [InlineData("The river flows through the trees behind the house.", "en")]
+    [InlineData("El niño está leyendo un libro en la biblioteca de la escuela.", "es")]
+    [InlineData("De kat slaapt op de mat naast de keuken.", "nl")]
+    [InlineData("Il gatto dorme sul tappeto.", "it")]
+    [InlineData("O menino está lendo um livro na escola.", "pt")]
+    [InlineData("今日はよい天気です。", "ja")]
+    [InlineData("我喜欢读书。", "zh")]
+    [InlineData("오늘은 날씨가 맑고 좋습니다.", "ko")]
+    [InlineData("Мальчик читает книгу.", "ru")]
+    public void IdentifiesLanguagesFromActualEmbeddedProfiles(string text, string code) =>
+        Assert.Equal(code, SentenceLanguage.Detect(text));
+
+    [Fact]
+    public async Task DictionarySendsOnlyTheWordAndInferredLanguageAndParsesTheFirstSense()
+    {
+        using var http = new HttpClient(new ResponseHandler((req, _) =>
+        {
+            Assert.Equal("https://freedictionaryapi.com/api/v1/entries/de/Haus?translations=false", req.RequestUri?.AbsoluteUri);
+            return new(HttpStatusCode.OK) { Content = new StringContent("""
+                {"entries":[{"partOfSpeech":"noun","senses":[{"definition":"A house."}]}],
+                 "source":{"url":"https://en.wiktionary.org/wiki/Haus"}}
+                """) };
+        }));
+        var result = await new DictionaryLookup(http).FindAsync("“Haus!”", "Das Haus steht in der Nähe der alten Schule.".AsMemory(), TestContext.Current.CancellationToken);
+        Assert.Equal("A house.", result?.Meaning);
+        Assert.Equal("noun", result?.PartOfSpeech);
+    }
+
+    [Fact]
+    public async Task OfflineCancellationAndMalformedResponsesAreSilent()
+    {
+        foreach (var result in new Func<HttpRequestMessage, CancellationToken, HttpResponseMessage>[]
+        {
+            (_, _) => throw new HttpRequestException("offline"),
+            (_, _) => throw new TaskCanceledException(),
+            (_, _) => new(HttpStatusCode.NotFound),
+            (_, _) => new(HttpStatusCode.OK) { Content = new StringContent("{}") },
+            (_, _) => new(HttpStatusCode.OK) { Content = new StringContent("[invalid") }
+        })
+        {
+            using var http = new HttpClient(new ResponseHandler(result));
+            Assert.Null(await new DictionaryLookup(http).FindAsync("river", "We crossed the river.".AsMemory(), TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task GermanSentenceInitialWordsRetryLowercaseAfterAnEmptyResponse()
+    {
+        var paths = new List<string>();
+        using var http = new HttpClient(new ResponseHandler((req, _) =>
+        {
+            paths.Add(req.RequestUri!.AbsolutePath);
+            var senses = paths.Count == 1 ? "[]" : """[{"partOfSpeech":"article","senses":[{"definition":"the"}]}]""";
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"source":{"url":"https://en.wiktionary.org/wiki/die"},"entries": """ + senses + "}") };
+        }));
+        var result = await new DictionaryLookup(http).FindAsync("Die", "Die alte Schule liegt in der Nähe des Hauses.".AsMemory(), TestContext.Current.CancellationToken);
+        Assert.Equal("the", result?.Meaning);
+        Assert.Equal(["/api/v1/entries/de/Die", "/api/v1/entries/de/die"], paths);
+    }
+}
+
+internal sealed class ResponseHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(respond(request, cancellationToken));
+}

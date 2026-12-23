@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Pace.Views"
+             x:Class="Pace.Views.MainView" Background="{DynamicResource Paper}"
+             Foreground="{DynamicResource Ink}" Focusable="True">
+  <Grid>
+    <Grid x:Name="MainContent" RowDefinitions="Auto,*,Auto" DragDrop.AllowDrop="True">
+      <Grid x:Name="Header" ColumnDefinitions="*,Auto,Auto" Margin="16,10,10,0" Height="52">
+        <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <Viewbox Width="36" Height="34">
+            <Canvas Width="40" Height="36">
+              <Ellipse Width="11" Height="11" Canvas.Left="14.5" Canvas.Top="1.5" Fill="#ED8353" />
+              <Path Data="M1 8 Q12 8 18.5 16 V31 Q11 24 1 24 Z M39 8 Q28 8 21.5 16 V31 Q29 24 39 24 Z"
+                    Fill="{DynamicResource Teal}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="Pace" FontSize="27" FontWeight="Bold" LetterSpacing="-1.2" VerticalAlignment="Center" />
+        </StackPanel>
+        <Grid x:Name="DocumentTitle" IsVisible="False" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+          <Button x:Name="BackButton" Classes="plain round" Click="Back" AutomationProperties.Name="Close document">
+            <Path Classes="icon" Data="M20 12 H4 M11 5 L4 12 L11 19" />
+          </Button>
+          <TextBlock Grid.Column="1" x:Name="FileTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+        </Grid>
+        <Button x:Name="HeaderSpeed" Classes="plain round" Grid.Column="1" Padding="7,0" Click="ShowSettings"
+                AutomationProperties.Name="Reading speed" Margin="0,0,7,0">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Viewbox Width="20" Height="20">
+              <Path Classes="icon" Stroke="{DynamicResource Teal}" StrokeThickness="2"
+                    Data="M4 18 A10 10 0 1 1 20 18 M12 14 L17 8 M4 18 L20 18 M11 14 A1 1 0 1 1 13 14 A1 1 0 1 1 11 14" />
+            </Viewbox>
+            <TextBlock x:Name="HeaderSpeedText" FontSize="14" FontWeight="Medium" Foreground="{DynamicResource Teal}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock x:Name="ProgressText" Grid.Column="1" FontSize="14" Foreground="{DynamicResource Muted}"
+                   IsVisible="False" Margin="0,0,12,0" VerticalAlignment="Center" />
+        <Button x:Name="SettingsButton" Grid.Column="2" Classes="plain round" Click="ShowSettings"
+                AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+          <Path Classes="icon" StrokeThickness="1.75"
+                Data="M10 2 Q12 1.5 14 2 L14.8 4.3 L16.5 5.3 L19 4.9 Q20.5 6.4 21.2 8.4 L19.6 10.3 V13.7 L21.2 15.6 Q20.5 17.6 19 19.1 L16.5 18.7 L14.8 19.7 L14 22 Q12 22.5 10 22 L9.2 19.7 L7.5 18.7 L5 19.1 Q3.5 17.6 2.8 15.6 L4.4 13.7 V10.3 L2.8 8.4 Q3.5 6.4 5 4.9 L7.5 5.3 L9.2 4.3 Z M15.2 12 A3.2 3.2 0 1 1 8.8 12 A3.2 3.2 0 1 1 15.2 12" />
+        </Button>
+      </Grid>
+
+      <StackPanel Grid.Row="1" x:Name="Home" MaxWidth="540" VerticalAlignment="Center" Margin="18,0">
+        <Image x:Name="Illustration" Source="/Assets/Landscape.png" MaxWidth="410" Stretch="Uniform"
+               RenderOptions.BitmapInterpolationMode="HighQuality" HorizontalAlignment="Center" />
+        <TextBlock x:Name="Welcome" Text="Ready to read?" FontFamily="{StaticResource Serif}" FontSize="42"
+                   LetterSpacing="-1.3" HorizontalAlignment="Center" Margin="0,22,0,0" />
+        <TextBlock x:Name="Introduction" Text="One word at a time, at your own pace." TextAlignment="Center"
+                   FontSize="16" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <Grid x:Name="OpenActions" ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,32,0,0" MaxWidth="358">
+          <Button x:Name="OpenButton" Classes="action" Click="OpenFile" AutomationProperties.Name="Open file">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Viewbox Width="21" Height="21">
+                <Path Classes="icon" Stroke="White" Data="M2.5 19 V5 Q2.5 3.5 4 3.5 H9 L12 6.5 H18 Q20 6.5 20 8 V10 M2.5 19 L5 11 Q5.4 10 6.6 10 H21 Q22.3 10 22 11.4 L19.6 19 Q19.2 20 18 20 H4 Q2.7 20 2.5 19 Z" />
+              </Viewbox>
+              <TextBlock Text="Open file" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="PasteButton" Grid.Column="1" Classes="action secondary" Click="Paste" AutomationProperties.Name="Paste text">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Viewbox Width="21" Height="21">
+                <Path Classes="icon" Data="M8 4 H6 Q4 4 4 6 V20 Q4 22 6 22 H18 Q20 22 20 20 V6 Q20 4 18 4 H16 M9 2 H15 Q16 2 16 3 V6 H8 V3 Q8 2 9 2 Z M8.5 11.5 H15.5 M8.5 16 H14" />
+              </Viewbox>
+              <TextBlock Text="Paste text" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <Button x:Name="SampleButton" Classes="plain" Click="Sample" Margin="0,16,0,0" Padding="14,0"
+                HorizontalAlignment="Center" Foreground="{DynamicResource Teal}" AutomationProperties.Name="Try a sample">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Try a sample" VerticalAlignment="Center" />
+            <Viewbox Width="18" Height="18">
+              <Path Classes="icon" Stroke="{DynamicResource Teal}" StrokeThickness="2" Data="M3 12 H20 M13 5 L20 12 L13 19" />
+            </Viewbox>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel x:Name="DropHint" Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                  VerticalAlignment="Center" Margin="0,12,0,28">
+        <Viewbox Width="18" Height="18">
+          <Path Classes="icon" Stroke="{DynamicResource Muted}" Data="M12 2 V15 M7 10 L12 15 L17 10 M3 15 V19 Q3 21 5 21 H19 Q21 21 21 19 V15" />
+        </Viewbox>
+        <TextBlock Text="Drop a text file anywhere" Foreground="{DynamicResource Muted}" FontSize="13" />
+      </StackPanel>
+      <views:ReaderView Grid.Row="1" Grid.RowSpan="2" x:Name="Reader" IsVisible="False" />
+      <Border x:Name="Message" IsVisible="False" Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Center"
+              Background="#FCE4D7" CornerRadius="10" Padding="12,8" Margin="12,4">
+        <TextBlock x:Name="MessageText" Foreground="#88371D" TextWrapping="Wrap" />
+      </Border>
+    </Grid>
+
+    <Grid x:Name="Overlay" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
+      <Border Background="#59122E2D" PointerPressed="Dismiss" />
+      <InputPaneAwareDecorator Behavior="Resize">
+        <Border Background="{DynamicResource Paper}" CornerRadius="22" BoxShadow="0 14 48 0 #280C2926"
+                VerticalAlignment="Center" MaxWidth="440" Padding="22,18,22,22" Margin="14">
+          <Grid RowDefinitions="Auto,*" RowSpacing="14">
+            <Grid ColumnDefinitions="*,44">
+              <TextBlock x:Name="DialogTitle" Classes="heading" Margin="0,6,0,0" />
+              <Button x:Name="CloseButton" Classes="plain round" Grid.Column="1" Click="CloseDialog" AutomationProperties.Name="Close dialog">
+                <Path Classes="icon" Data="{StaticResource CloseIcon}" />
+              </Button>
+            </Grid>
+            <views:SettingsView x:Name="Preferences" Grid.Row="1" />
+            <Grid x:Name="PastePanel" Grid.Row="1" RowDefinitions="*,Auto" RowSpacing="16">
+              <TextBox x:Name="PasteInput" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="220" MinHeight="50" FontSize="16"
+                       CornerRadius="12" PlaceholderText="Type or paste your text here…" Background="{DynamicResource Card}"
+                       Padding="12" SelectionBrush="{DynamicResource Highlight}" SelectionForegroundBrush="{DynamicResource Ink}"
+                       AutomationProperties.Name="Text to read" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+              <Button Grid.Row="1" x:Name="StartButton" Classes="action" Content="Start reading" Click="StartPaste" />
+            </Grid>
+          </Grid>
+        </Border>
+      </InputPaneAwareDecorator>
+    </Grid>
+  </Grid>
+</UserControl>

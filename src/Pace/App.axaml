@@ -1,0 +1,127 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Pace.App" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Paper">#FBFAF6</SolidColorBrush>
+          <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#18383A</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#586B6A</SolidColorBrush>
+          <SolidColorBrush x:Key="Teal">#11675E</SolidColorBrush>
+          <SolidColorBrush x:Key="Mist">#E7F0EA</SolidColorBrush>
+          <SolidColorBrush x:Key="Line">#CFDCD6</SolidColorBrush>
+          <SolidColorBrush x:Key="Outline">#BFCECA</SolidColorBrush>
+          <SolidColorBrush x:Key="Highlight">#CDE7DF</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Paper">#141D20</SolidColorBrush>
+          <SolidColorBrush x:Key="Card">#202F32</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#FBFAF6</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#B6CAC5</SolidColorBrush>
+          <SolidColorBrush x:Key="Teal">#8ADBCB</SolidColorBrush>
+          <SolidColorBrush x:Key="Mist">#24383A</SolidColorBrush>
+          <SolidColorBrush x:Key="Line">#405655</SolidColorBrush>
+          <SolidColorBrush x:Key="Outline">#55716D</SolidColorBrush>
+          <SolidColorBrush x:Key="Highlight">#2B4D4D</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="Serif">avares://Pace/Assets/Fonts#Newsreader</FontFamily>
+      <StreamGeometry x:Key="CloseIcon">M5 5 L19 19 M19 5 L5 19</StreamGeometry>
+      <StreamGeometry x:Key="PlayIcon">M5 4 Q5 1 8 2.6 L21 10.3 Q24 12 21 13.7 L8 21.4 Q5 23 5 20 Z</StreamGeometry>
+      <StreamGeometry x:Key="PauseIcon">M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z</StreamGeometry>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#11675E" />
+        <ColorPaletteResources x:Key="Dark" Accent="#8ADBCB" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="Button.action, Button.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Height" Value="54" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="#11675E" />
+    </Style>
+    <Style Selector="Button.action.secondary">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Outline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#09564F" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.action:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#0C4944" />
+    </Style>
+    <Style Selector="Button.plain:pointerover /template/ ContentPresenter, Button.secondary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Mist}" />
+      <Setter Property="Foreground" Value="{DynamicResource Teal}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    </Style>
+    <Style Selector="Button.plain:pressed /template/ ContentPresenter, Button.secondary:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Highlight}" />
+    </Style>
+    <Style Selector="Button.plain:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Opacity" Value="0.32" />
+    </Style>
+    <Style Selector="Button.round">
+      <Setter Property="CornerRadius" Value="32" />
+    </Style>
+    <Style Selector="Path.icon">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="StrokeThickness" Value="1.8" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Stroke" Value="{DynamicResource Ink}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.detail">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="19" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontFamily" Value="{StaticResource Serif}" />
+      <Setter Property="FontSize" Value="32" />
+      <Setter Property="LetterSpacing" Value="-0.8" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="OffContent" Value="{x:Null}" />
+      <Setter Property="OnContent" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="Background" Value="{DynamicResource Line}" />
+      <Setter Property="Foreground" Value="{DynamicResource Teal}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+  </Application.Styles>
+</Application>

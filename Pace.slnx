@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pace.Core/Pace.Core.csproj" />
+    <Project Path="src/Pace/Pace.csproj" />
+    <Project Path="src/Pace.Desktop/Pace.Desktop.csproj" />
+    <Project Path="src/Pace.Android/Pace.Android.csproj" />
+    <Project Path="src/Pace.Browser/Pace.Browser.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pace.Tests/Pace.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Pace.Benchmarks/Pace.Benchmarks.csproj" />
+  </Folder>
+</Solution>

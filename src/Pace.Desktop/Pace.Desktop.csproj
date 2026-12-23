@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <!-- The Windows TFM supplies the WinRT sensor projection, including for cross-publishing. -->
+  <PropertyGroup Condition="('$(OS)' == 'Windows_NT' and '$(RuntimeIdentifier)' == '') or $(RuntimeIdentifier.StartsWith('win-'))">
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pace.Tests" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <ProjectReference Include="../Pace/Pace.csproj" />
+  </ItemGroup>
+</Project>

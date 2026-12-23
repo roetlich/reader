@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Pace.Views" x:Class="Pace.Views.SettingsView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.name">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="StackPanel.setting">
+      <Setter Property="Spacing" Value="4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.section">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    </Style>
+    <Style Selector="Button.section.selected">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Teal}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+    <Border Background="{DynamicResource Mist}" CornerRadius="12" Padding="4">
+      <Grid ColumnDefinitions="*,*">
+        <Button x:Name="ReadingButton" Classes="plain section selected" Click="SwitchTab" Content="Reading" />
+        <Button x:Name="AppearanceButton" Grid.Column="1" Classes="plain section" Click="SwitchTab" Content="Appearance" />
+      </Grid>
+    </Border>
+    <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Grid Margin="0,0,9,0">
+        <StackPanel x:Name="ReadingPanel" Spacing="16" Margin="0,2,0,4">
+          <views:SpeedControl x:Name="DefaultSpeed" />
+          <Border Height="1" Background="{DynamicResource Line}" />
+          <Grid ColumnDefinitions="*,88" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="16">
+            <StackPanel Classes="setting">
+              <TextBlock Classes="name" Text="Hold to read" />
+              <TextBlock Classes="detail" Text="Hold Play or Space. Turn off to toggle instead." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" x:Name="HoldSwitch" AutomationProperties.Name="Hold to read" />
+            <StackPanel Grid.Row="1" Classes="setting">
+              <TextBlock Classes="name" Text="Adaptive timing" />
+              <TextBlock Classes="detail" Text="Give long words and punctuation extra time." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Grid.Row="1" x:Name="TimingSwitch" AutomationProperties.Name="Adaptive timing" />
+            <StackPanel Grid.Row="2" Classes="setting">
+              <TextBlock Classes="name" Text="Word definitions" />
+              <TextBlock Classes="detail" Text="Tap or hover to send the word and language to the dictionary." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Grid.Row="2" x:Name="DefinitionsSwitch" AutomationProperties.Name="Word definitions" />
+            <StackPanel Grid.Row="3" Classes="setting">
+              <TextBlock Classes="name" Text="Motion cues" />
+              <TextBlock Classes="detail" x:Name="MotionHint" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Grid.Row="3" x:Name="MotionSwitch" AutomationProperties.Name="Motion cues" />
+          </Grid>
+          <Grid x:Name="LandscapeSetting" ColumnDefinitions="*,88" ColumnSpacing="10">
+            <StackPanel Classes="setting">
+              <TextBlock Classes="name" Text="Landscape controls" TextWrapping="Wrap" />
+              <TextBlock Classes="detail" Text="Button side on a horizontal phone." />
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="SidePicker" MinHeight="44" MinWidth="88" CornerRadius="9"
+                      AutomationProperties.Name="Landscape controls" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <ComboBoxItem>Left</ComboBoxItem>
+              <ComboBoxItem>Right</ComboBoxItem>
+            </ComboBox>
+          </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="AppearancePanel" IsVisible="False" Spacing="14" Margin="0,0,0,2">
+          <Border x:Name="PreviewPaper" CornerRadius="12" Padding="12,10">
+            <StackPanel Spacing="8">
+              <views:FocusWord x:Name="Preview" Height="76" />
+              <TextBlock x:Name="SentencePreview" Text="Follow the river." TextAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="name" Text="Font" VerticalAlignment="Center" />
+            <ComboBox x:Name="FontPicker" Grid.Column="1" CornerRadius="9" Width="156" MinHeight="44"
+                      AutomationProperties.Name="Reading font">
+              <ComboBoxItem>Inter</ComboBoxItem>
+              <ComboBoxItem>Lexend</ComboBoxItem>
+              <ComboBoxItem>OpenDyslexic</ComboBoxItem>
+            </ComboBox>
+          </Grid>
+          <Grid RowDefinitions="Auto,40,Auto,40" ColumnDefinitions="*,Auto">
+            <TextBlock Classes="name" Text="Word size" />
+            <TextBlock x:Name="WordPercent" Grid.Column="1" Foreground="{DynamicResource Muted}" />
+            <Slider Grid.Row="1" Grid.ColumnSpan="2" x:Name="WordSize" AutomationProperties.Name="Word size"
+                    SmallChange="10" LargeChange="20" TickFrequency="10" IsSnapToTickEnabled="True" />
+            <TextBlock Grid.Row="2" Classes="name" Text="Sentence size" />
+            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="SentencePercent" Foreground="{DynamicResource Muted}" />
+            <Slider Grid.Row="3" Grid.ColumnSpan="2" x:Name="SentenceSize" AutomationProperties.Name="Sentence size"
+                    SmallChange="10" LargeChange="20" TickFrequency="10" IsSnapToTickEnabled="True" />
+          </Grid>
+          <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="2">
+            <TextBlock Classes="name" Text="Wider spacing" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" x:Name="SpacingSwitch" AutomationProperties.Name="Wider spacing" />
+            <TextBlock Grid.Row="1" Classes="name" Text="Highlight focus letter" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ToggleSwitch Grid.Column="1" Grid.Row="1" x:Name="HighlightSwitch" AutomationProperties.Name="Highlight focus letter" />
+            <TextBlock Grid.Row="2" Classes="name" Text="Dark theme" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" Grid.Row="2" x:Name="DarkSwitch" AutomationProperties.Name="Dark theme" />
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+    <Button Grid.Row="2" x:Name="SaveButton" Classes="action" Content="Save settings" Click="Save" />
+  </Grid>
+</UserControl>

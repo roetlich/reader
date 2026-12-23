@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Pace.Views.SpeedControl">
+  <Grid RowDefinitions="Auto,44">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="5">
+      <TextBlock x:Name="ValueText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <TextBlock Text="WPM" Foreground="{DynamicResource Muted}" FontSize="12" FontWeight="Medium"
+                 LetterSpacing="0.5" VerticalAlignment="Center" Margin="0,3,0,0" />
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="44,*,44" ColumnSpacing="4">
+      <Button x:Name="Slower" Classes="plain round" AutomationProperties.Name="Read slower" Click="Decrease">
+        <Path Classes="icon" Data="M5 12 H19" />
+      </Button>
+      <Slider Grid.Column="1" x:Name="SpeedSlider" AutomationProperties.Name="Words per minute"
+              SmallChange="10" LargeChange="50" TickFrequency="10" IsSnapToTickEnabled="True"
+              VerticalAlignment="Center" />
+      <Button Grid.Column="2" x:Name="Faster" Classes="plain round" AutomationProperties.Name="Read faster" Click="Increase">
+        <Path Classes="icon" Data="M5 12 H19 M12 5 V19" />
+      </Button>
+    </Grid>
+  </Grid>
+</UserControl>
