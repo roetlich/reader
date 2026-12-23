@@ -5,6 +5,7 @@
     <Project Path="src/Pace.Desktop/Pace.Desktop.csproj" />
     <Project Path="src/Pace.Android/Pace.Android.csproj" />
     <Project Path="src/Pace.Browser/Pace.Browser.csproj" />
+    <Project Path="src/Pace.Web/Pace.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Pace.Tests/Pace.Tests.csproj" />

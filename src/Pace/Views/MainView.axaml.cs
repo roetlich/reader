@@ -23,6 +23,10 @@ public partial class MainView : UserControl
     private readonly SettingsStore _store;
     private ReaderSettings _settings;
     private TopLevel? _top;
+    private enum Dialog { Paste, Link, Settings }
+    private int _dialogVersion;
+    private CancellationTokenSource? _import;
+    public LinkReader Links { get; set; } = new(webBase: (Application.Current as App)?.WebBase);
     private readonly DispatcherTimer _messageTimer = new() { Interval = TimeSpan.FromSeconds(4) };
 
     public MainView() : this((Application.Current as App)?.Store ?? FileSettingsStore.ForDesktop(),
@@ -48,6 +52,11 @@ public partial class MainView : UserControl
             SaveSettings(settings);
         };
         PasteInput.TextChanged += (_, _) => StartButton.IsEnabled = !string.IsNullOrWhiteSpace(PasteInput.Text);
+        LinkInput.TextChanged += (_, _) =>
+        {
+            ReadLinkButton.IsEnabled = !string.IsNullOrWhiteSpace(LinkInput.Text);
+            if (LinkPanel.IsVisible && LinkError.IsVisible) SetLinkState(false);
+        };
         _messageTimer.Tick += (_, _) => HideMessage();
         MainContent.AddHandler(DragDrop.DragOverEvent, DragOver);
         MainContent.AddHandler(DragDrop.DropEvent, Drop);
@@ -73,6 +82,7 @@ public partial class MainView : UserControl
             top.RemoveHandler(KeyUpEvent, HandleKeyUp);
             _top = null;
         }
+        CancelImport();
         HideMessage();
         Pause();
         base.OnDetachedFromVisualTree(e);
@@ -90,7 +100,7 @@ public partial class MainView : UserControl
         Illustration.IsVisible = Bounds.Height >= 355;
         Introduction.IsVisible = Bounds.Height >= 315;
         OpenActions.Margin = new(0, shortScreen ? 16 : 32, 0, 0);
-        SampleButton.Margin = new(0, shortScreen ? 4 : 16, 0, 0);
+        MoreActions.Margin = new(0, shortScreen ? 4 : 16, 0, 0);
         DropHint.IsVisible = Home.IsVisible && wide && !shortScreen && !OperatingSystem.IsAndroid();
         PasteInput.Height = Math.Clamp(Bounds.Height - 255, 64, 220);
     }
@@ -156,22 +166,27 @@ public partial class MainView : UserControl
         catch (Exception) { ShowMessage("Couldn’t read this file. Choose a plain text or source file."); }
     }
 
-    private async void Paste(object? sender, RoutedEventArgs e)
+    private async void ShowEditor(object? sender, RoutedEventArgs e)
     {
-        ShowDialog(false);
-        StartButton.IsEnabled = false;
-        PasteInput.Focus();
+        var link = sender == LinkButton;
+        ShowDialog(link ? Dialog.Link : Dialog.Paste);
+        var version = _dialogVersion;
+        var input = link ? LinkInput : PasteInput;
         try
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            if (_top?.Clipboard is not { } clipboard) return;
+            var contents = await clipboard.TryGetTextAsync();
+            if (version != _dialogVersion || !string.IsNullOrEmpty(input.Text) || contents is null) return;
+            // Ctrl+V previews an entire URL in the link dialog. Nothing is sent until the
+            // reader confirms, and the explicit Paste text action still accepts literal URLs.
+            if (!link && e is KeyEventArgs && contents.Contains("://") && LinkReader.IsWebLink(contents))
             {
-                var contents = await clipboard.TryGetTextAsync();
-                if (Overlay.IsVisible && PastePanel.IsVisible && string.IsNullOrEmpty(PasteInput.Text))
-                {
-                    PasteInput.Text = contents;
-                    PasteInput.SelectAll();
-                }
+                ShowDialog(Dialog.Link);
+                input = LinkInput;
             }
+            if (input == LinkInput && !LinkReader.IsWebLink(contents)) return;
+            input.Text = input == LinkInput ? contents.Trim() : contents;
+            input.SelectAll();
         }
         catch (Exception) { /* Browsers can deny clipboard access. The editor still accepts a manual paste. */ }
     }
@@ -188,28 +203,85 @@ public partial class MainView : UserControl
     private void ShowSettings(object? sender, RoutedEventArgs e)
     {
         Preferences.Load(_settings, Reader.Motion?.Available == true);
-        ShowDialog(true);
+        ShowDialog(Dialog.Settings);
         CloseButton.Focus();
     }
 
-    private void ShowDialog(bool settings)
+    private void ShowDialog(Dialog panel)
     {
+        _dialogVersion++;
         HideMessage();
         Pause();
-        Preferences.IsVisible = settings;
-        PastePanel.IsVisible = !settings;
-        DialogTitle.Text = settings ? "Settings" : "Paste text";
+        Preferences.IsVisible = panel == Dialog.Settings;
+        PastePanel.IsVisible = panel == Dialog.Paste;
+        LinkPanel.IsVisible = panel == Dialog.Link;
+        StartButton.IsEnabled = ReadLinkButton.IsEnabled = false;
+        if (panel == Dialog.Link) SetLinkState(false);
+        else DialogTitle.Text = panel == Dialog.Settings ? "Settings" : "Paste text";
         MainContent.IsEnabled = false;
         Overlay.IsVisible = true;
+        if (panel != Dialog.Settings)
+        {
+            // The scroll viewer attaches its content during layout, after the first click.
+            var version = _dialogVersion;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (version == _dialogVersion && _import is null)
+                    (panel == Dialog.Link ? LinkInput : PasteInput).Focus();
+            }, DispatcherPriority.Loaded);
+        }
+    }
+
+    private async void ReadLink(object? sender, RoutedEventArgs e)
+    {
+        if (_import is not null || string.IsNullOrWhiteSpace(LinkInput.Text)) return;
+        using var request = _import = new CancellationTokenSource();
+        SetLinkState(true);
+        CancelLinkButton.Focus();
+        ReadingDocument document;
+        try { document = await Links.OpenAsync(LinkInput.Text, request.Token); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            if (_import != request) return;
+            _import = null;
+            SetLinkState(false, ex is InvalidDataException ? ex.Message : "Couldn’t open this page. Try pasting the text.");
+            return;
+        }
+        if (_import != request) return;
+        _import = null;
+        CloseDialog();
+        SetDocument(document);
+    }
+
+    private void SetLinkState(bool loading, string? error = null)
+    {
+        DialogTitle.Text = loading ? "Opening link…" : "Open link";
+        LinkHint.IsVisible = !loading && error is null;
+        LinkInput.IsEnabled = ReadLinkButton.IsVisible = !loading;
+        CancelLinkButton.IsVisible = LinkLoading.IsVisible = LinkLoading.IsIndeterminate = loading;
+        PasteInsteadButton.IsVisible = LinkError.IsVisible = error is not null;
+        LinkErrorText.Text = error;
+    }
+
+    private void CancelImport()
+    {
+        _dialogVersion++;
+        var request = _import;
+        _import = null;
+        request?.Cancel();
+        if (LinkPanel.IsVisible) SetLinkState(false);
     }
 
     private void Dismiss(object? sender, PointerPressedEventArgs e) => CloseDialog();
 
     private void CloseDialog(object? sender = null, RoutedEventArgs? e = null)
     {
+        CancelImport();
         Overlay.IsVisible = false;
         MainContent.IsEnabled = true;
         PasteInput.Clear();
+        LinkInput.Clear();
         Focus();
     }
 
@@ -260,11 +332,16 @@ public partial class MainView : UserControl
                 StartPaste(sender, e);
                 e.Handled = true;
             }
+            else if (LinkInput.IsFocused && e.Key == Key.Enter)
+            {
+                ReadLink(sender, e);
+                e.Handled = true;
+            }
         }
-        else if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && e.Key is Key.O or Key.V)
+        else if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && e.Key is Key.O or Key.V or Key.L)
         {
             if (e.Key == Key.O) OpenFile(sender, e);
-            else Paste(sender, e);
+            else ShowEditor(e.Key == Key.L ? LinkButton : PasteButton, e);
             e.Handled = true;
         }
         else if (Reader.IsVisible && e.KeyModifiers == KeyModifiers.None)

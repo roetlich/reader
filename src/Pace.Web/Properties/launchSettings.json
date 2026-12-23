@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "Pace.Browser": {
+    "Pace.Web": {
       "commandName": "Project",
       "launchBrowser": false,
       "applicationUrl": "http://localhost:5235",

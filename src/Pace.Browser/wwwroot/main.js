@@ -3,6 +3,7 @@ import { dotnet } from './_framework/dotnet.js';
 let motionListener;
 let releaseMotion;
 globalThis.pace = {
+    pageBase: () => new URL('.', document.baseURI).href,
     mobileLayout: () => navigator.userAgentData?.mobile === true || matchMedia('(pointer: coarse)').matches,
     onBackground(pause) {
         window.addEventListener('blur', pause);

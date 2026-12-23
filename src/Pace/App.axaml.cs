@@ -13,6 +13,7 @@ public partial class App : Application
 {
     public SettingsStore? Store { get; init; }
     public IMotionSource? Motion { get; init; }
+    public Uri? WebBase { get; init; }
     public bool MobileLayout { get; init; } = OperatingSystem.IsAndroid();
     private MainView? _view;
 

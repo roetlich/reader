@@ -6,7 +6,7 @@ using System.Net;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Playwright;
 
-// Exercise the actual trimmed WebAssembly app, JS storage and native file picker. No live dictionary required.
+// Exercise the trimmed WebAssembly app, JS storage, link import and native file picker without live services.
 if (args is ["install"])
     return Microsoft.Playwright.Program.Main(["install", "chromium", "--only-shell"]);
 
@@ -27,7 +27,11 @@ await using var browser = await playwright.Chromium.LaunchAsync(new()
     ExecutablePath = Environment.GetEnvironmentVariable("CHROMIUM_PATH"),
     Args = ["--disable-webgl"] // deterministic software canvas, including machines with no GPU
 });
-var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1000, Height = 720 } });
+var page = await browser.NewPageAsync(new()
+{
+    ViewportSize = new() { Width = 1000, Height = 720 },
+    Permissions = ["clipboard-read", "clipboard-write"]
+});
 var errors = new List<string>();
 page.PageError += (_, error) => errors.Add(error);
 page.Response += (_, response) => { if (response.Status >= 400) Console.Error.WriteLine($"{response.Status} {response.Url}"); };
@@ -81,6 +85,35 @@ await page.ReloadAsync();
 await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
 if (!await page.EvaluateAsync<bool>("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute === 210"))
     throw new InvalidOperationException("Speed was lost after a reload.");
+
+async Task ReadLink(string url, string endpoint, string content, string type, string word)
+{
+    await page.RouteAsync(endpoint, route => route.FulfillAsync(new()
+    {
+        Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+        ContentType = type,
+        Body = content
+    }));
+    await page.EvaluateAsync("url => navigator.clipboard.writeText(url)", url);
+    await page.Mouse.ClickAsync(410, 570); // Open link
+    await page.WaitForFunctionAsync("() => window.isTeal(340, 440)");
+    await page.RunAndWaitForRequestAsync(() => page.Keyboard.PressAsync("Enter"), endpoint);
+    await page.WaitForFunctionAsync("() => window.isTeal(25, 81)");
+    await CheckWord(word);
+    await page.Mouse.ClickAsync(58, 48);
+    await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
+}
+
+await ReadLink("https://en.wikipedia.org/wiki/River", "https://en.wikipedia.org/w/rest.php/v1/page/River/html",
+    "<body class='mw-parser-output'><div class='hatnote'>Not here</div><p>River water runs through the valley.</p>",
+    "text/html", "river");
+await ReadLink("https://plato.stanford.edu/entries/birds/", host.Urls.Single() + "/api/stanford/birds",
+    "<nav>Skip</nav><div id='main-text'><p>Birds fly above the trees.</p></div>", "text/plain", "birds");
+await ReadLink("https://github.com/example/project/blob/main/README.md", "https://raw.githubusercontent.com/example/project/main/README.md",
+    "> A quoted message.\n\n**River** water runs through the [valley](next.md).", "text/plain", "river");
+await ReadLink("https://github.com/example/project/issues/1", "https://api.github.com/repos/example/project/issues/1",
+    """{"title":"Birds fly above the trees.","body":"**River** water runs through the valley.","comments":0}""",
+    "application/json", "birds");
 if (errors.Count > 0) throw new InvalidOperationException(string.Join('\n', errors));
-Console.WriteLine("WebAssembly smoke test passed: file, offline lookup, playback, sentence jump and persisted speed.");
+Console.WriteLine("WebAssembly smoke test passed: file, playback, navigation, offline lookup, settings, Wikipedia, Stanford and GitHub.");
 return 0;

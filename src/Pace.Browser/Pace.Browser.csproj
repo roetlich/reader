@@ -3,6 +3,9 @@
     <TargetFramework>net11.0-browser</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <!-- The SDK discovers index.html during Build. Keep that step in the web host's
+         referenced publish so its import map points at the published WASM assets. -->
+    <StaticWebAssetsGetPublishAssetsTargets>Build;$(StaticWebAssetsGetPublishAssetsTargets)</StaticWebAssetsGetPublishAssetsTargets>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" Version="$(AvaloniaVersion)" />

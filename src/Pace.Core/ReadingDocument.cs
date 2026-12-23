@@ -21,7 +21,8 @@ public sealed partial class ReadingDocument
 
     private static readonly HashSet<string> CodeExtensions = [with(StringComparer.OrdinalIgnoreCase),
         ".cs", ".fs", ".js", ".ts", ".tsx", ".jsx", ".py", ".go", ".rs", ".c", ".h", ".cpp", ".hpp",
-        ".java", ".kt", ".swift", ".rb", ".php", ".sh", ".sql", ".json", ".css", ".html", ".xml", ".axaml"
+        ".java", ".kt", ".swift", ".rb", ".php", ".sh", ".sql", ".json", ".css", ".html", ".xml", ".axaml",
+        ".cc", ".cxx", ".csproj", ".mjs", ".cjs", ".vue", ".lua", ".dart", ".scala", ".toml", ".yaml", ".yml", ".diff", ".patch"
     ];
 
     private readonly List<Token> _tokens;
@@ -30,7 +31,13 @@ public sealed partial class ReadingDocument
     public string Title { get; }
     public IReadOnlyList<Token> Tokens => _tokens;
 
-    public ReadingDocument(string source, string title)
+    public ReadingDocument(string source, string title) : this(source, title, article: false) { }
+
+    // A page heading can look like a filename (e.g. Node.js), and prose can end in ");".
+    // For structured articles the extractor already marks the code blocks explicitly.
+    internal static ReadingDocument Article(string source, string title) => new(source, title, article: true);
+
+    private ReadingDocument(string source, string title, bool article)
     {
         if (string.IsNullOrWhiteSpace(source))
             throw new InvalidDataException("There’s no text to read.");
@@ -41,10 +48,10 @@ public sealed partial class ReadingDocument
 
         Source = source.ReplaceLineEndings("\n");
         Title = title;
-        var sourceFile = CodeExtensions.Contains(Path.GetExtension(title));
+        var sourceFile = !article && CodeExtensions.Contains(Path.GetExtension(title));
         _tokens = new(Source.Length / (sourceFile ? 3 : 6));
         _starts = new(Source.Length / 72);
-        Tokenize(sourceFile);
+        Tokenize(sourceFile, article);
         if (_tokens.Count == 0) throw new InvalidDataException("There’s no text to read.");
     }
 
@@ -120,7 +127,7 @@ public sealed partial class ReadingDocument
     [GeneratedRegex(@"(?:[^\s。！？]+[。！？]*|[。！？]+)[”’」』]*")]
     private static partial Regex ProseWords();
 
-    private void Tokenize(bool sourceFile)
+    private void Tokenize(bool sourceFile, bool article)
     {
         var newSentence = true;
         var fenced = false;
@@ -138,7 +145,7 @@ public sealed partial class ReadingDocument
                 newSentence = true;
                 continue;
             }
-            if (sourceFile || fenced || CodeLine().IsMatch(line.Trim()))
+            if (sourceFile || fenced || !article && CodeLine().IsMatch(line.Trim()))
             {
                 _starts.Add(_tokens.Count);
                 TokenizeCode(line, range.Start.Value);
@@ -151,24 +158,31 @@ public sealed partial class ReadingDocument
                 if (newSentence) _starts.Add(_tokens.Count);
                 var offset = range.Start.Value + match.Index;
                 AddToken(offset, match.Length);
-                newSentence = EndsSentence(line.Slice(match.Index, match.Length));
+                newSentence = EndsSentence(line.Slice(match.Index, match.Length), line[(match.Index + match.Length)..]);
             }
         }
     }
 
     private static readonly HashSet<string> Abbreviations = [with(StringComparer.OrdinalIgnoreCase),
-        "Dr.", "Mr.", "Mrs.", "Ms.", "Prof.", "St.", "e.g.", "i.e.", "vs.", "Fig.", "z.B.", "bzw."
+        "Dr.", "Mr.", "Mrs.", "Ms.", "Prof.", "St.", "e.g.", "i.e.", "vs.", "Fig.", "z.B.", "bzw.", "lit.", "cf."
     ];
 
     internal static ReadOnlySpan<char> WithoutClosers(ReadOnlySpan<char> word) => word.TrimEnd("\"'”’»›)]}」』");
 
-    private static bool EndsSentence(ReadOnlySpan<char> word)
+    private static bool EndsSentence(ReadOnlySpan<char> word, ReadOnlySpan<char> following)
     {
         var text = WithoutClosers(word);
         if (text.IsEmpty) return false;
         if (text[^1] is '!' or '?' or '…' or '。' or '！' or '？') return true;
         if (text[^1] != '.') return false;
         text = text.TrimStart("\"'“‘«‹([{");
+        // Avoid splitting an encyclopedia lead at “c. 428 B.C.E.) was …”, but still
+        // allow the same abbreviation to end a sentence before a capitalized word.
+        if (following.TrimStart() is [var next, ..])
+        {
+            if (char.IsDigit(next) && text is "c." or "ca." or "p." or "pp.") return false;
+            if (char.IsLower(next) && text.Length >= 4 && text[^3] == '.' && char.IsLetter(text[^2])) return false;
+        }
         return !(text.Length == 2 && char.IsUpper(text[0])) && !Abbreviations.GetAlternateLookup<ReadOnlySpan<char>>().Contains(text);
     }
 }

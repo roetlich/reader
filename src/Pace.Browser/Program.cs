@@ -13,7 +13,13 @@ internal static partial class Program
     public static Task Main()
     {
         OnBackground(() => (Application.Current as App)?.Pause());
-        return AppBuilder.Configure(() => new App { Store = new BrowserStore(), Motion = new BrowserMotion(), MobileLayout = MobileLayout() })
+        return AppBuilder.Configure(() => new App
+        {
+            Store = new BrowserStore(),
+            Motion = new BrowserMotion(),
+            MobileLayout = MobileLayout(),
+            WebBase = new Uri(PageBase())
+        })
             .WithInterFont()
             .StartBrowserAppAsync("out");
     }
@@ -23,6 +29,9 @@ internal static partial class Program
 
     [JSImport("globalThis.pace.mobileLayout")]
     private static partial bool MobileLayout();
+
+    [JSImport("globalThis.pace.pageBase")]
+    private static partial string PageBase();
 
     [JSImport("globalThis.localStorage.getItem")]
     private static partial string? GetItem(string key);

@@ -9,7 +9,7 @@ FILTER ?= *
 
 SOLUTION := Pace.slnx
 DESKTOP := src/Pace.Desktop
-WEB := src/Pace.Browser
+WEB := src/Pace.Web
 ANDROID := src/Pace.Android
 TESTS := tests/Pace.Tests
 BENCHMARKS := benchmarks/Pace.Benchmarks
@@ -40,7 +40,7 @@ publish-windows: RID ?= win-x64
 publish-linux publish-windows: ## Publish a desktop build (override RID for ARM64)
 	$(DOTNET) publish $(DESKTOP) -c Release -r $(RID) --no-self-contained -o artifacts/$(RID) $(FLAGS)
 
-publish-web: ## Publish static WebAssembly assets under artifacts/web/wwwroot
+publish-web: ## Publish the web host and standalone WebAssembly assets under artifacts/web
 	$(DOTNET) publish $(WEB) -c Release -o artifacts/web $(FLAGS)
 
 workloads: ## Install the Android and WebAssembly SDK workloads

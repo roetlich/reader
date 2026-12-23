@@ -94,6 +94,100 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public async Task PastingALinkPreviewsItAndEnterLoadsANavigableArticle()
+    {
+        var page = new DelayedRequest();
+        using var http = new HttpClient(page);
+        using var app = new ReaderWindow();
+        app.View.Links = new(http);
+        const string address = "https://example.org/trail";
+        await app.Window.Clipboard!.SetTextAsync(address);
+        app.Window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        app.Window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        await app.UntilAsync(() => app.Get<TextBox>("LinkInput").IsFocused);
+        Assert.Equal(address, app.Get<TextBox>("LinkInput").Text);
+        Assert.Equal(0, page.Calls);
+        app.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        app.Window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.Equal(1, page.Calls);
+        Assert.True(app.Get<ProgressBar>("LinkLoading").IsIndeterminate);
+        Assert.False(app.Visible("ReadLinkButton"));
+        page.Complete("<nav>Menu</nav><article><h1>On foot</h1><p>First paragraph.</p><p>Second paragraph.</p></article>");
+        await app.UntilAsync(() => app.Visible("CurrentWord"));
+        Assert.Equal("On foot", app.Get<TextBlock>("FileTitle").Text);
+        Assert.Equal("First", app.Word);
+        app.Tap("NextButton");
+        Assert.Equal("Second paragraph.", app.Sentence);
+        app.Tap("BackButton");
+        app.Tap("PasteButton");
+        Assert.Equal(address, app.Get<TextBox>("PasteInput").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task CancellingALinkKeepsTheOldPositionAndIgnoresALateResponse()
+    {
+        using var app = new ReaderWindow();
+        app.Tap("SampleButton");
+        app.Tap("NextButton");
+        var before = app.Sentence;
+        var first = new DelayedRequest();
+        var second = new DelayedRequest();
+        using var firstHttp = new HttpClient(first);
+        using var secondHttp = new HttpClient(second);
+        async Task Open(HttpClient http, string url)
+        {
+            app.View.Links = new(http);
+            await app.Window.Clipboard!.SetTextAsync(url);
+            app.Window.KeyPressQwerty(PhysicalKey.L, RawInputModifiers.Control);
+            app.Window.KeyReleaseQwerty(PhysicalKey.L, RawInputModifiers.Control);
+            app.Tap("ReadLinkButton");
+            Assert.True(app.Visible("LinkLoading"));
+        }
+
+        await Open(firstHttp, "https://example.org/first");
+        app.Tap("CancelLinkButton");
+        Assert.True(first.Cancelled);
+        Assert.Equal(before, app.Sentence);
+        Assert.Equal("A", app.Word);
+        await Open(secondHttp, "https://example.org/second");
+        first.Complete("<p>Stale article.</p>");
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.True(app.Visible("LinkLoading"));
+        second.Complete("<p>Replacement article.</p>");
+        await app.UntilAsync(() => !app.Visible("Overlay"));
+        Assert.Equal("Replacement article.", app.Sentence);
+    }
+
+    [AvaloniaFact]
+    public async Task AnUnsupportedLinkCanBeCorrectedOrReplacedWithPastedTextOnASmallPhone()
+    {
+        using var app = new ReaderWindow(width: 320, height: 480, mobileLayout: true);
+        using var http = new HttpClient(new ResponseHandler((_, _) => new(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("<nav>Menu only</nav>", System.Text.Encoding.UTF8, "text/html")
+        }));
+        app.View.Links = new(http);
+        await app.Window.Clipboard!.SetTextAsync("The pasted article.");
+        app.Tap("LinkButton");
+        var field = app.Get<TextBox>("LinkInput");
+        Assert.True(string.IsNullOrEmpty(field.Text));
+        field.Text = "not a link";
+        await app.UntilAsync(() => app.Get<Button>("ReadLinkButton").IsEnabled);
+        app.Tap("ReadLinkButton");
+        Assert.Contains("valid", app.Get<TextBlock>("LinkErrorText").Text);
+        field.Text = "https://example.org/menu";
+        await app.UntilAsync(() => !app.Visible("LinkError"));
+        app.Tap("ReadLinkButton");
+        await app.UntilAsync(() => app.Visible("LinkError"));
+        Assert.Contains("readable article", app.Get<TextBlock>("LinkErrorText").Text);
+        Assert.False(app.Visible("LinkLoading"));
+        Assert.Equal("https://example.org/menu", field.Text);
+        app.Tap("PasteInsteadButton");
+        app.Tap("StartButton");
+        Assert.Equal("The pasted article.", app.Sentence);
+    }
+
+    [AvaloniaFact]
     public void ToggleAndSpeedSurviveRestartAndKeyRepeatDoesNotToggleTwice()
     {
         var settings = new MemorySettings();
@@ -242,7 +336,7 @@ public sealed class ReaderEndToEndTests
     {
         using var app = new ReaderWindow(width: 1000, height: 820);
         app.Tap("SampleButton");
-        var requests = new DelayedDictionary();
+        var requests = new DelayedRequest();
         using var http = new HttpClient(requests);
         app.Get<ReaderView>("Reader").Dictionary = new(http);
         var ink = app.FocusInk();
@@ -279,8 +373,8 @@ public sealed class ReaderEndToEndTests
     {
         using var app = new ReaderWindow();
         app.Tap("SampleButton");
-        var first = new DelayedDictionary();
-        var second = new DelayedDictionary();
+        var first = new DelayedRequest();
+        var second = new DelayedRequest();
         using var firstHttp = new HttpClient(first);
         using var secondHttp = new HttpClient(second);
         var reader = app.Get<ReaderView>("Reader");
@@ -298,22 +392,24 @@ public sealed class ReaderEndToEndTests
         await app.UntilAsync(() => app.Visible("DefinitionBody"));
     }
 
-    private sealed class DelayedDictionary : HttpMessageHandler
+    private sealed class DelayedRequest : HttpMessageHandler
     {
         private TaskCompletionSource<HttpResponseMessage> _response = null!;
         private CancellationToken _token;
         public bool Cancelled => _token.IsCancellationRequested;
+        public int Calls { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Calls++;
             _response = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _token = cancellationToken;
             return _response.Task;
         }
 
-        public void Complete() => _response.SetResult(new(System.Net.HttpStatusCode.OK)
+        public void Complete(string? html = null) => _response.SetResult(new(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("""
+            Content = html is not null ? new StringContent(html, System.Text.Encoding.UTF8, "text/html") : new StringContent("""
                 {"entries":[{"partOfSpeech":"adverb","senses":[{"definition":"An unspecified place."}]}],
                  "source":{"url":"https://en.wiktionary.org/wiki/somewhere"}}
                 """)
@@ -379,6 +475,7 @@ public sealed class ReaderEndToEndTests
     private sealed class ReaderWindow : IDisposable
     {
         public Window Window { get; }
+        public MainView View => (MainView)Window.Content!;
         public string Word => Get<FocusWord>("CurrentWord").Word;
         public string? Sentence => Get<TextBlock>("ContextText").Inlines!.Text;
 

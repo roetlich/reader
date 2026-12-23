@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:input="using:Avalonia.Input.TextInput"
              xmlns:views="using:Pace.Views"
              x:Class="Pace.Views.MainView" Background="{DynamicResource Paper}"
              Foreground="{DynamicResource Ink}" Focusable="True">
@@ -59,7 +60,7 @@
               <TextBlock Text="Open file" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button x:Name="PasteButton" Grid.Column="1" Classes="action secondary" Click="Paste" AutomationProperties.Name="Paste text">
+          <Button x:Name="PasteButton" Grid.Column="1" Classes="action secondary" Click="ShowEditor" AutomationProperties.Name="Paste text">
             <StackPanel Orientation="Horizontal" Spacing="9">
               <Viewbox Width="21" Height="21">
                 <Path Classes="icon" Data="M8 4 H6 Q4 4 4 6 V20 Q4 22 6 22 H18 Q20 22 20 20 V6 Q20 4 18 4 H16 M9 2 H15 Q16 2 16 3 V6 H8 V3 Q8 2 9 2 Z M8.5 11.5 H15.5 M8.5 16 H14" />
@@ -68,15 +69,27 @@
             </StackPanel>
           </Button>
         </Grid>
-        <Button x:Name="SampleButton" Classes="plain" Click="Sample" Margin="0,16,0,0" Padding="14,0"
-                HorizontalAlignment="Center" Foreground="{DynamicResource Teal}" AutomationProperties.Name="Try a sample">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="Try a sample" VerticalAlignment="Center" />
-            <Viewbox Width="18" Height="18">
-              <Path Classes="icon" Stroke="{DynamicResource Teal}" StrokeThickness="2" Data="M3 12 H20 M13 5 L20 12 L13 19" />
-            </Viewbox>
-          </StackPanel>
-        </Button>
+        <Grid x:Name="MoreActions" ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,16,0,0" MaxWidth="358">
+          <Button x:Name="LinkButton" Classes="plain" Click="ShowEditor" HorizontalAlignment="Stretch"
+                  Foreground="{DynamicResource Teal}" AutomationProperties.Name="Open link">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Viewbox Width="19" Height="19">
+                <Path Classes="icon" Stroke="{DynamicResource Teal}" StrokeThickness="2"
+                      Data="M10 13 A5 5 0 0 0 17 13 L20 10 A5 5 0 0 0 13 3 L11.5 4.5 M14 11 A5 5 0 0 0 7 11 L4 14 A5 5 0 0 0 11 21 L12.5 19.5" />
+              </Viewbox>
+              <TextBlock Text="Open link" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="SampleButton" Grid.Column="1" Classes="plain" Click="Sample" HorizontalAlignment="Stretch"
+                  Foreground="{DynamicResource Teal}" AutomationProperties.Name="Try a sample">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Try a sample" VerticalAlignment="Center" />
+              <Viewbox Width="18" Height="18">
+                <Path Classes="icon" Stroke="{DynamicResource Teal}" StrokeThickness="2" Data="M3 12 H20 M13 5 L20 12 L13 19" />
+              </Viewbox>
+            </StackPanel>
+          </Button>
+        </Grid>
       </StackPanel>
       <StackPanel x:Name="DropHint" Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
                   VerticalAlignment="Center" Margin="0,12,0,28">
@@ -112,6 +125,24 @@
                        AutomationProperties.Name="Text to read" ScrollViewer.VerticalScrollBarVisibility="Auto" />
               <Button Grid.Row="1" x:Name="StartButton" Classes="action" Content="Start reading" Click="StartPaste" />
             </Grid>
+            <ScrollViewer x:Name="LinkPanel" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="12">
+                <TextBox x:Name="LinkInput" input:TextInputOptions.ContentType="Url" MaxLength="4096" MinHeight="50"
+                         FontSize="16" CornerRadius="12" PlaceholderText="https://…" Background="{DynamicResource Card}"
+                         Padding="12" SelectionBrush="{DynamicResource Highlight}" SelectionForegroundBrush="{DynamicResource Ink}"
+                         AutomationProperties.Name="Web address" />
+                <TextBlock x:Name="LinkHint" Classes="detail" Text="Try Wikipedia, the Stanford Encyclopedia of Philosophy, GitHub or another article." />
+                <ProgressBar x:Name="LinkLoading" IsVisible="False" Height="4" Margin="0,6" Foreground="{DynamicResource Teal}"
+                             Background="{DynamicResource Mist}" AutomationProperties.Name="Loading document" />
+                <Border x:Name="LinkError" IsVisible="False" Background="#FCE4D7" CornerRadius="10" Padding="12,9">
+                  <TextBlock x:Name="LinkErrorText" TextWrapping="Wrap" Foreground="#88371D" AutomationProperties.LiveSetting="Polite" />
+                </Border>
+                <Button x:Name="ReadLinkButton" Classes="action" Click="ReadLink" Content="Start reading" />
+                <Button x:Name="CancelLinkButton" IsVisible="False" Classes="action secondary" Click="CloseDialog" Content="Cancel" />
+                <Button x:Name="PasteInsteadButton" IsVisible="False" Classes="plain" Click="ShowEditor" HorizontalAlignment="Stretch"
+                        Foreground="{DynamicResource Teal}" Content="Paste text instead" />
+              </StackPanel>
+            </ScrollViewer>
           </Grid>
         </Border>
       </InputPaneAwareDecorator>
