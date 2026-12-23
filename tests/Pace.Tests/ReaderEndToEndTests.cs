@@ -58,6 +58,42 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public void OpeningSettingsWhilePlayingPausesAndCancelDiscardsChanges()
+    {
+        var settings = new MemorySettings();
+        settings.Save(new(HoldToRead: false, WordsPerMinute: 170));
+        using var app = new ReaderWindow(settings);
+        app.Tap("SampleButton");
+        app.Tap("PlayButton");
+        Assert.False(app.Visible("ContextText"));
+        app.Tap("SettingsButton");
+        app.Tap("HoldSwitch");
+        app.Window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        app.Window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.False(app.Visible("Overlay"));
+        Assert.True(app.Visible("ContextText"));
+        Assert.False(settings.Load().HoldToRead);
+        app.Tap("PlayButton");
+        Assert.False(app.Visible("ContextText"));
+    }
+
+    [AvaloniaFact]
+    public async Task ACancelledPasteLeavesTheCurrentSentenceAndPositionIntact()
+    {
+        using var app = new ReaderWindow();
+        app.Tap("SampleButton");
+        app.Tap("NextButton");
+        var sentence = app.Sentence;
+        await app.Window.Clipboard!.SetTextAsync("Another document.");
+        app.Window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        app.Window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        Assert.Equal("Another document.", app.Get<TextBox>("PasteInput").Text);
+        app.Tap("CloseButton");
+        Assert.Equal(sentence, app.Sentence);
+        Assert.Equal("A", app.Word);
+    }
+
+    [AvaloniaFact]
     public void ToggleAndSpeedSurviveRestartAndKeyRepeatDoesNotToggleTwice()
     {
         var settings = new MemorySettings();

@@ -49,6 +49,36 @@ public sealed class IntegrationTests
     }
 
     [Fact]
+    public async Task StreamReaderHandlesShortReadsAcrossMultibyteBoundaries()
+    {
+        const string text = "An ice cream 🍦 costs €3.\n\nCrème brûlée.";
+        await using var stream = new ShortReads(Encoding.UTF8.GetBytes(text));
+        var document = await ReadingDocument.FromStreamAsync(stream, "menu.txt");
+        Assert.Equal(text, document.Source);
+        var reader = new ReadingSession(document);
+        reader.Next();
+        Assert.Equal("Crème brûlée.", document.TextOf(reader.Sentence));
+    }
+
+    private sealed class ShortReads(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            base.ReadAsync(buffer[..Math.Min(buffer.Length, 2)], cancellationToken);
+    }
+
+    [Fact]
+    public async Task NonWordsAndPrecancelledLookupsNeverMakeNetworkRequests()
+    {
+        using var http = new HttpClient(new ResponseHandler((_, _) => throw new Xunit.Sdk.XunitException("Unexpected request")));
+        var dictionary = new DictionaryLookup(http);
+        var sentence = "return index >= 10;".AsMemory();
+        foreach (var token in new[] { ">=", "10;", "?!", "two words", "https://example.org/" })
+            Assert.Null(await dictionary.FindAsync(token, sentence, TestContext.Current.CancellationToken));
+        Assert.Null(await dictionary.FindAsync("return", sentence, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public async Task RejectsUnreadableFiles()
     {
         foreach (byte[] invalid in new byte[][] { [], [0x20, 0x0d], [0x61, 0, 0x62], [0xc3, 0x28] })

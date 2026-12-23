@@ -31,6 +31,56 @@ public sealed class UnitTests
     }
 
     [Fact]
+    public void NavigationTreatsParagraphBreaksAndEastAsianClosersAsBoundaries()
+    {
+        var document = new ReadingDocument("Title without punctuation\r\n\r\n「今日は晴れ。」本当？！\nNext line.", "notes.txt");
+        var reader = new ReadingSession(document);
+        var sentences = new List<string>();
+        while (true)
+        {
+            sentences.Add(document.TextOf(reader.Sentence));
+            if (!reader.CanGoNext) break;
+            reader.Next();
+        }
+        Assert.Equal(["Title without punctuation", "「今日は晴れ。」", "本当？！", "Next line."], sentences);
+        reader.Previous();
+        Assert.Equal("本当？！", reader.CurrentText.ToString());
+    }
+
+    [Fact]
+    public void RepeatedAndEscapedCodeTokensKeepTheirSourcePositions()
+    {
+        const string line = """var label = "not // a comment: \"yes\""; label ??= label; // done""";
+        var document = new ReadingDocument(line, "review.cs");
+        Assert.Equal(3, document.Tokens.Count(t => document.AsSpan(t) is "label"));
+        Assert.Contains(document.Tokens, t => document.AsSpan(t) is "//" && t.Kind == TokenKind.String);
+        Assert.Contains(document.Tokens, t => document.AsSpan(t) is "??=" && t.Kind == TokenKind.Operator);
+        Assert.Equal(TokenKind.Comment, document.Tokens[^1].Kind);
+        var offset = 0;
+        foreach (var token in document.Tokens)
+        {
+            Assert.True(line.AsSpan(offset, token.Offset - offset).IsWhiteSpace());
+            offset = token.End;
+        }
+        Assert.Equal(line.Length, offset);
+    }
+
+    [Fact]
+    public void AShortDocumentCannotAdvancePastTheEndOrLoseItsOnlyWord()
+    {
+        var reader = new ReadingSession(new("Alone.", "note"));
+        reader.Play();
+        reader.Advance();
+        reader.Next();
+        reader.Previous();
+        Assert.True(reader.Finished);
+        reader.Play();
+        Assert.Equal("Alone.", reader.CurrentText.ToString());
+        Assert.True(reader.Playing);
+        Assert.False(reader.Finished);
+    }
+
+    [Fact]
     public void FinalWordStaysForItsFullDwellAndReplayResets()
     {
         var reader = new ReadingSession(new("One two.", "short"));
