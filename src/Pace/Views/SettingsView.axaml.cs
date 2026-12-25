@@ -74,8 +74,8 @@ public partial class SettingsView : UserControl
         DefinitionsSwitch.IsChecked = settings.Definitions;
         SidePicker.SelectedIndex = (int)settings.LandscapeControls;
         MotionSwitch.IsEnabled = motionAvailable;
-        MotionHint.Text = motionAvailable ? "Show moving dots at the edges while reading on a supported device."
-            : "No accessible gyroscope detected.";
+        MotionHint.Text = motionAvailable ? "Colored dots at the edges follow movement while reading."
+            : "No accessible motion sensor detected.";
         MotionSwitch.IsChecked = settings.MotionCues;
         FontPicker.SelectedIndex = (int)settings.Font;
         WordSize.Value = settings.WordScale;

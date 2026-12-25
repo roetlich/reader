@@ -35,7 +35,7 @@ public sealed class ReadingPalette
     public IBrush Selection { get; }
     public IPen Guide { get; }
     public IPen Mark { get; }
-    public IBrush Dot { get; }
+    public IReadOnlyList<IBrush> Dots { get; }
 
     private ReadingPalette(bool dark)
     {
@@ -50,7 +50,9 @@ public sealed class ReadingPalette
         Selection = Pick("#CDE7DF", "#2B4D4D");
         Guide = new Pen(Pick("#D8E1DC", "#394849"), 1);
         Mark = new Pen(Accent, 2.25, lineCap: PenLineCap.Round);
-        Dot = Pick("#B9BFBD", "#424C4C");
+        // Keep the warm focus accent distinct from the cooler peripheral cues.
+        Dots = [Pick("#76B6AB", "#47786F"), Pick("#92A9D4", "#576C92"),
+            Pick("#B39DCB", "#79628B"), Pick("#92B889", "#587B5D")];
     }
 
     public IBrush For(TokenKind kind) => kind switch

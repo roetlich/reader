@@ -260,8 +260,27 @@ public sealed class UnitTests
         Assert.True(braking.Left.Y < 0);
         var roll = filter.Update(new(new(0, 0, 30), Vector3.Zero, 0), 0.5);
         Assert.True(roll.Left.Y < 0 && roll.Right.Y > 0);
-        Assert.InRange(roll.Right.Length(), 0, 8);
+        Assert.InRange(roll.Right.Length(), 15.9f, 16);
         var rest = filter.Update(new(new(0, 0.001f, 0), Vector3.Zero, 0), 0.8);
         Assert.InRange(rest.Left.Length(), 0, 0.01f);
+    }
+
+    [Fact]
+    public void GentleTravelProducesCoherentMotionAtDifferentSensorRatesAndIgnoresNoise()
+    {
+        var filter = new MotionFilter();
+        Assert.Equal(Vector2.Zero, filter.Update(new(default, new(0.08f, 0, 0), 0), 1).Left);
+        var turn = new MotionSample(default, new(1, 0, 0), 0);
+        var first = filter.Update(turn, 0.02);
+        Assert.InRange(first.Left.X, -1.4f, -1.3f);
+        var next = filter.Update(turn, 0.02);
+        var slowerSensor = new MotionFilter().Update(turn, 0.04);
+        Assert.Equal(slowerSensor.Left.X, next.Left.X, 4);
+        var steady = filter.Update(turn, 0.7);
+        Assert.Equal(steady.Left, steady.Right);
+        Assert.InRange(steady.Left.X, -6, -5.99f);
+        filter.Reset();
+        var rotated = filter.Update(turn with { ScreenDegrees = 180 }, 0.02);
+        Assert.Equal(-first.Left, rotated.Left);
     }
 }

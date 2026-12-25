@@ -15,17 +15,19 @@ public interface IMotionSource
 
 public sealed class MotionFilter
 {
-    private const float Limit = 8;
+    public const float MaxTravel = 16;
     private Vector2 _left, _right;
+
+    public void Reset() => _left = _right = Vector2.Zero;
 
     public (Vector2 Left, Vector2 Right) Update(MotionSample sample, double seconds)
     {
         var spin = Rotate(sample.RadiansPerSecond, sample.ScreenDegrees);
         var acceleration = Rotate(sample.LinearAcceleration, sample.ScreenDegrees);
         // Approximate forward motion for a tilted, forward-facing phone. A roll moves the sides oppositely.
-        var sway = new Vector2(6 * spin.Y - 2.5f * acceleration.X,
-            6 * spin.X + 1.8f * (acceleration.Y - acceleration.Z));
-        var roll = new Vector2(0, 6 * spin.Z);
+        var sway = new Vector2(14 * spin.Y - 6 * acceleration.X,
+            14 * spin.X + 4.5f * (acceleration.Y - acceleration.Z));
+        var roll = new Vector2(0, 12 * spin.Z);
         var blend = 1 - MathF.Exp(-(float)seconds / 0.08f);
         _left = Smooth(_left, sway - roll, blend);
         _right = Smooth(_right, sway + roll, blend);
@@ -35,8 +37,8 @@ public sealed class MotionFilter
     private static Vector2 Smooth(Vector2 previous, Vector2 target, float blend)
     {
         var length = target.LengthSquared();
-        if (!float.IsFinite(length) || length < 0.09f) target = Vector2.Zero;
-        else if (length > Limit * Limit) target *= Limit / MathF.Sqrt(length);
+        if (!float.IsFinite(length) || length < 0.36f) target = Vector2.Zero;
+        else if (length > MaxTravel * MaxTravel) target *= MaxTravel / MathF.Sqrt(length);
         return Vector2.Lerp(previous, target, blend);
     }
 

@@ -4,6 +4,8 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Pace.Core;
@@ -652,27 +654,78 @@ public sealed class ReaderEndToEndTests
         app.Tap("MotionSwitch");
         app.Tap("SaveButton");
         Assert.Null(sensor.Report);
-        var center = app.Center("CurrentWord");
         using var hold = app.Window.TouchBegin(play);
         Assert.NotNull(sensor.Report);
-        using var before = app.Window.CaptureRenderedFrame();
+        var ink = app.FocusInk();
+        Assert.Empty(CuePixels(app));
         sensor.Report(new(new(0, 0, 1), new(-3, 2, 0), 90));
-        using var frame = app.Window.CaptureRenderedFrame();
-        Assert.Equal(center, app.Center("CurrentWord"));
-        // Verify that the first sample actually paints at the edge, while the central text stays put.
-        Assert.NotEqual(Pixels(before!, 0, 34), Pixels(frame!, 0, 34));
-        Assert.Equal(Pixels(before!, 55, 280), Pixels(frame!, 55, 280));
+        Assert.NotEmpty(CuePixels(app));
+        Assert.Equal(ink, app.FocusInk());
         app.Window.TouchEnd(hold, play);
         Assert.Null(sensor.Report);
+        Assert.Empty(CuePixels(app));
     }
 
-    private static byte[] Pixels(Avalonia.Media.Imaging.WriteableBitmap frame, int left, int width)
+    [AvaloniaTheory]
+    [InlineData(390, 844, false)]
+    [InlineData(812, 375, true)]
+    public void ColoredCuesHoldTheirPositionsAcrossPausesAndStayOutsideTheZoomedGuides(int width, int height, bool dark)
     {
+        var store = new MemorySettings();
+        store.Save(new(MotionCues: true, WordScale: 150, DarkTheme: dark));
+        var sensor = new TestSensor();
+        using var app = new ReaderWindow(store, width, height, sensor, mobileLayout: true);
+        app.Tap("SampleButton");
+        var word = app.Get<FocusWord>("CurrentWord");
+        var stage = app.Get<MotionDots>("Dots");
+        var top = word.TranslatePoint(default, stage)!.Value.Y;
+        var play = app.Center("PlayButton");
+        using var finger = app.Window.TouchBegin(play);
+        sensor.Report!(default);
+        var resting = CuePixels(app);
+        Assert.Equal(4, resting.Select(p => p.Color).Distinct().Count());
+        Assert.Contains(resting, p => p.X < 50 && p.Y < top);
+        Assert.Contains(resting, p => p.X > stage.Bounds.Width - 50 && p.Y > top + word.Bounds.Height);
+        Assert.All(resting, p =>
+        {
+            Assert.True(p.Y < top || p.Y > top + word.Bounds.Height);
+            Assert.True(p.X < 50 || p.X > stage.Bounds.Width - 50);
+        });
+        app.Window.TouchEnd(finger, play);
+        app.Tap("NextButton");
+        using var resume = app.Window.TouchBegin(play);
+        sensor.Report!(default);
+        Assert.Equal(resting, CuePixels(app));
+        app.Window.TouchEnd(resume, play);
+        using var moving = app.Window.TouchBegin(play);
+        sensor.Report!(new(default, new(4, 0, 0), 0));
+        var shifted = CuePixels(app);
+        Assert.True(shifted.Min(p => p.X) < resting.Min(p => p.X));
+        Assert.True(shifted.Max(p => p.X) < resting.Max(p => p.X));
+        app.Window.TouchEnd(moving, play);
+    }
+
+    // Inspect the solid centers actually painted by Skia in the reading column.
+    private static List<(int X, int Y, Color Color)> CuePixels(ReaderWindow app)
+    {
+        using var frame = app.Window.CaptureRenderedFrame()!;
         using var data = frame.Lock();
-        var pixels = new byte[width * 4 * 400];
-        for (var y = 0; y < 400; y++)
-            System.Runtime.InteropServices.Marshal.Copy(data.Address + data.RowBytes * (100 + y) + left * 4,
-                pixels, y * width * 4, width * 4);
+        var stage = app.Get<MotionDots>("Dots");
+        var origin = stage.TranslatePoint(default, app.Window)!.Value;
+        var colors = app.Get<FocusWord>("CurrentWord").Typography.Colors.Dots.Cast<ISolidColorBrush>().Select(b => b.Color).ToArray();
+        var red = data.Format == PixelFormat.Rgba8888 ? 0 : 2;
+        var row = new byte[(int)stage.Bounds.Width * 4];
+        var pixels = new List<(int, int, Color)>();
+        for (var y = 0; y < (int)stage.Bounds.Height; y++)
+        {
+            System.Runtime.InteropServices.Marshal.Copy(data.Address + data.RowBytes * ((int)origin.Y + y) + (int)origin.X * 4,
+                row, 0, row.Length);
+            for (var i = 0; i < row.Length; i += 4)
+            {
+                var color = Color.FromRgb(row[i + red], row[i + 1], row[i + 2 - red]);
+                if (colors.Contains(color)) pixels.Add((i / 4, y, color));
+            }
+        }
         return pixels;
     }
 

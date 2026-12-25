@@ -53,6 +53,7 @@ async Task<IPage> OpenReader(bool phone)
             Console.Error.WriteLine(message.Text);
     };
     await page.RouteAsync("https://freedictionaryapi.com/**", route => route.AbortAsync());
+    if (phone) await page.AddInitScriptAsync("localStorage['pace.settings'] = JSON.stringify({motionCues:true});");
     await page.AddInitScriptAsync("""
         // Probe rendered pixels at the same CSS coordinates used for clicks and taps.
         window.isTeal = (x, y) => {
@@ -137,8 +138,26 @@ await phone.Touchscreen.TapAsync(285, 634); // Try a sample
 await phone.WaitForFunctionAsync("() => window.isTeal(122, 780)");
 await phone.Touchscreen.TapAsync(348, 784); // Next sentence
 await phone.WaitForFunctionAsync("() => window.isTeal(50, 67)");
+await phone.Keyboard.DownAsync("Space");
+await phone.EvaluateAsync("""
+    () => {
+        // A phone without rotation data can still send linear acceleration. The
+        // upper left margin below the progress track is otherwise blank paper.
+        window.hasCue = () => {
+            const ctx = document.querySelector('canvas.avalonia-canvas').getContext('2d');
+            const ratio = devicePixelRatio;
+            const pixels = ctx.getImageData(0, 85 * ratio, 60 * ratio, 160 * ratio).data;
+            for (let i = 1; i < pixels.length; i += 4) if (pixels[i] < 210) return true;
+            return false;
+        };
+        window.dispatchEvent(new DeviceMotionEvent('devicemotion', {acceleration:{x:1.2, y:0, z:0}}));
+    }
+    """);
+await phone.WaitForFunctionAsync("() => window.hasCue()");
+await phone.Keyboard.UpAsync("Space");
+await phone.WaitForFunctionAsync("() => !window.hasCue()");
 await phone.Touchscreen.TapAsync(38, 34); // Back
 await phone.WaitForFunctionAsync("() => window.isTeal(45, 565)");
 if (errors.Count > 0) throw new InvalidOperationException(string.Join('\n', errors));
-Console.WriteLine("WebAssembly smoke test passed: high-DPI mouse and touch, file, playback, navigation, offline lookup, settings and link import.");
+Console.WriteLine("WebAssembly smoke test passed: high-DPI mouse and touch, file, playback, motion cues, navigation, offline lookup, settings and link import.");
 return 0;

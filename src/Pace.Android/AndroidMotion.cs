@@ -13,6 +13,7 @@ internal sealed class AndroidMotion : Java.Lang.Object, IMotionSource, ISensorEv
     private readonly Sensor? _gyro, _acceleration;
     private readonly Display? _display;
     private Vector3 _linear;
+    private bool _usingGyro;
     private Action<MotionSample>? _report;
 
     public AndroidMotion(Context application)
@@ -23,15 +24,15 @@ internal sealed class AndroidMotion : Java.Lang.Object, IMotionSource, ISensorEv
         _display = (application.GetSystemService(Context.DisplayService) as DisplayManager)?.GetDisplay(0);
     }
 
-    public bool Available => _gyro is not null;
+    public bool Available => _gyro is not null || _acceleration is not null;
 
     public void Start(Action<MotionSample> report)
     {
-        if (_gyro is null || _manager is null) return;
+        if (_manager is null) return;
         _linear = default;
-        if (!_manager.RegisterListener(this, _gyro, SensorDelay.Game)) return;
-        _report = report;
-        if (_acceleration is not null) _manager.RegisterListener(this, _acceleration, SensorDelay.Game);
+        _usingGyro = _gyro is not null && _manager.RegisterListener(this, _gyro, SensorDelay.Game);
+        var linear = _acceleration is not null && _manager.RegisterListener(this, _acceleration, SensorDelay.Game);
+        if (_usingGyro || linear) _report = report;
     }
 
     public void Stop()
@@ -46,7 +47,12 @@ internal sealed class AndroidMotion : Java.Lang.Object, IMotionSource, ISensorEv
     {
         if (_report is null || e?.Values is not { Count: >= 3 } values) return;
         var vector = new Vector3(values[0], values[1], values[2]);
-        if (e.Sensor?.Type == SensorType.LinearAcceleration) _linear = vector;
-        else _report(new(vector, _linear, (int)(_display?.Rotation ?? SurfaceOrientation.Rotation0) * 90));
+        if (e.Sensor?.Type == SensorType.LinearAcceleration)
+        {
+            _linear = vector;
+            if (_usingGyro) return;
+            vector = Vector3.Zero;
+        }
+        _report(new(vector, _linear, (int)(_display?.Rotation ?? SurfaceOrientation.Rotation0) * 90));
     }
 }

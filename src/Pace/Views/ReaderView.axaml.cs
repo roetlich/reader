@@ -71,6 +71,7 @@ public partial class ReaderView : UserControl
         ClearSentence();
         _shownIndex = -1;
         _session = document is null ? null : new(document);
+        if (document is not null) Dots.NewDocument();
         Refresh();
     }
 
@@ -111,6 +112,7 @@ public partial class ReaderView : UserControl
         var maxZoom = MobileLayout ? ReaderSettings.MaxScale : ReaderSettings.MaxDesktopWordScale;
         var top = CurrentWord.FitGuides(8, bottom, maxZoom, preferredBaseline: stageHeight / 2);
         Stage.RowDefinitions[0].Height = new GridLength(top);
+        Dots.SetWordBand(top, top + CurrentWord.Height);
 
         // When the top margin is shallow, float the definition from the top rather than covering
         // the sentence (and the hovered word) at the bottom of the reading area.
@@ -211,7 +213,7 @@ public partial class ReaderView : UserControl
     {
         _clock.Stop();
         DismissDefinition();
-        Dots.Listen(_settings.MotionCues && _session is { Playing: true } ? Motion : null, CurrentWord.Typography.Colors.Dot);
+        Dots.Listen(_settings.MotionCues && _session is { Playing: true } ? Motion : null, CurrentWord.Typography.Colors);
         if (_session is null) return;
         // Play/pause needs a fresh render acknowledgement even at the same index,
         // but neither the text nor the progress counter has changed in that case.

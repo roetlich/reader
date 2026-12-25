@@ -73,11 +73,11 @@ Pace doesn't save the document or link history. Link import contacts the site or
 
 When definitions are enabled, a tap or a 400 ms hover sends the selected word and inferred language to [FreeDictionaryAPI.com](https://freedictionaryapi.com/). English glosses come from [Wiktionary](https://en.wiktionary.org/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The whole sentence is analyzed on-device. Language guesses can be unreliable for short fragments, code and mixed languages. Offline, missing and canceled results show nothing. Disable definitions when reading material whose individual words should stay local.
 
-**Motion cues** are off by default. Eight small dots near the outer edges respond to rotation and, when available, linear acceleration. The word and guides stay still. Pace samples only during playback and doesn't store or send sensor data.
+**Motion cues** are off by default. Turn them on to see small colored dots along the outer edges during playback. Each document gets a new pattern that stays the same through pauses. The dots respond to rotation or linear acceleration while the word and guides stay still. Short screens show fewer dots. Pace samples only during playback and doesn't store or send sensor data.
 
 - Linux uses the [Industrial I/O interface](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-bus-iio): a readable `in_anglvel_{x,y,z}_raw` triplet in `/sys/bus/iio/devices/iio:device*` and shared or per-axis scale and optional offset values.
 - Windows uses the default [Windows.Devices.Sensors.Gyrometer](https://learn.microsoft.com/uwp/api/windows.devices.sensors.gyrometer). A compatible device and driver must expose a gyroscope to the OS. The desktop setting is disabled if none is accessible.
-- Android uses the system sensor manager. Secure browser contexts use `devicemotion`, subject to hardware, browser and permission support.
+- Android uses the system sensor manager. Secure browser contexts use `devicemotion`, subject to hardware, browser and permission support. Either platform can use linear acceleration alone if no gyroscope is available.
 
 ## Build and test
 

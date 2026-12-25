@@ -15,9 +15,10 @@ globalThis.pace = {
         if (!globalThis.pace.hasMotion()) return;
         const radians = Math.PI / 180;
         const listener = ({ acceleration, rotationRate }) => {
-            if (rotationRate?.beta == null) return;
+            if (rotationRate?.alpha == null && rotationRate?.beta == null && rotationRate?.gamma == null &&
+                acceleration?.x == null && acceleration?.y == null && acceleration?.z == null) return;
             accelerate(acceleration?.x ?? 0, acceleration?.y ?? 0, acceleration?.z ?? 0);
-            rotate(rotationRate.beta * radians, rotationRate.gamma * radians, rotationRate.alpha * radians);
+            rotate((rotationRate?.beta ?? 0) * radians, (rotationRate?.gamma ?? 0) * radians, (rotationRate?.alpha ?? 0) * radians);
         };
         motionListener = listener;
         releaseMotion = () => {
