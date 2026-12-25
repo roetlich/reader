@@ -4,27 +4,49 @@ Run `make bench` from the repository root with the .NET 11 SDK. This runs Benchm
 
 ## What to look at
 
-- **Load:** parse 1,000 repetitions of a two-line paragraph or a line of code. Input creation is outside the measurement. A token is a range in the original string; the lexer uses spans and generated regexes rather than a `Match` and a string for every piece.
-- **Playback:** one result per token, averaged over a 1,000-token walk including dwell, focal letter, navigation state and advancement. The active sentence is tracked until its last word. No GUI or waiting is involved here.
+- **Parse:** 1,000 repetitions of a two-line paragraph or a line of code. Input creation is outside the measurement. Eight-byte tokens point into one immutable string. The scanner can yield between words or lexemes without changing sentence or line boundaries.
+- **Import:** `make bench FILTER='*Import*'` tries a multilingual paste, mixed code and prose, a two-year UTF-8 journal with BOM and CRLF, an HTML article and a Markdown README. The book is a seekable memory stream. HTTP responses come from local fixtures, so these include extraction and tokenization but exclude the network, editor and file picker. Warmed array-pool buffers can be reused.
+- **Playback:** one result per token over a 1,000-token walk including session creation, adaptive dwell calculation, focal letter, navigation state and advancement. The schedule balances up to 32 tokens at a time. There is no GUI or waiting in this case.
+- **Interaction:** `make bench FILTER='*InteractionBenchmarks*'` sends touch input to a 390 × 844 headless Avalonia window. Each press and release pumps layout and real Skia drawing. Results are per tap, averaging next/previous, faster/slower or open/close; hold/release is one press and release before the first dwell expires. The settings store serializes to memory. Timings exclude device input latency, display scan-out, physical storage and waiting for button transitions.
 - **Review:** select an excerpt around a token well into a book. `Language` measures local classification of one paragraph, excluding cold initialization, HTTP and dictionary rendering. `Motion` measures a single rotation/acceleration update, excluding device callbacks.
 - **Drawing:** real Skia drawing to a 360 × 112 offscreen surface. `DrawWord` cycles through nine recurring tokens. `DrawVaried` cycles through 256 distinct strings, exceeding the 128-entry shaped-word cache. Both include display string creation. The cache is released on document change, typography change or detach. These benchmarks don't measure display scan-out or physical sensor latency.
 
 ## Example measurements
 
-One short run on Linux x64, Intel Core Ultra 5 125H, .NET 11.0.0, SDK 11.0.100. Medians are indicative, not portable thresholds. Allocations are managed bytes per operation, not peak resident memory.
+The UTF-8 journal opened **3.2× faster with 70% less managed allocation**. Reusing paused prose runs cut allocation by 61% for a sentence jump and 70% for a hold/release. Tapping a speed button took about the same time. A drag now previews every tick and writes settings just once on release.
 
-| Case | Median | Allocated |
-| --- | ---: | ---: |
-| ParseText | 2.22 ms | 269,002 B |
-| ParseCode | 883 µs | 312,840 B |
-| Playback | 56 ns | 0 B at reported precision |
-| PausedExcerpt | 30 ns | 0 B |
-| Language | 2.09 µs | 0 B |
-| Motion | 3 ns | 0 B |
-| DrawWord | 13.3 µs | 196 B |
-| DrawVaried | 27.8 µs | 6,387 B |
+Before: `8b92940` with the benchmark files from `0369c05`. After: `58c08ae`. Same Linux x64 machine (Intel Core Ultra 5 125H), .NET 11.0.0, SDK 11.0.100, BenchmarkDotNet short job, CPU affinity `1,3,6`. Before cases ran in groups, after in one `taskset -c 1,3,6 make bench` invocation. Three measured iterations make the medians indicative; small differences can be noise. Managed bytes per operation are rounded from the GC totals and exclude native memory and buffers retained by pools. These are not peak memory figures.
 
-The drawing cases were remeasured after switching to the visible glyph outline for alignment. Early in-process allocation baselines on the same machine were 1,867,074 B for prose, 11,690,862 B for code, 48 B per playback step and 111,168 B per language lookup. The benchmark runner changed to support isolated .NET 11 processes, so wall-clock comparisons across those runs would be misleading. Compact profiles also reduced the published `Pace.Core` WebAssembly resource from about 2.5 MiB to 127 KiB before HTTP compression.
+| Case | Median before | Median after | Bytes before | Bytes after |
+| --- | ---: | ---: | ---: | ---: |
+| ParseText | 1.894 ms | 282 µs | 269,076 | 211,446 |
+| ParseCode | 853 µs | 560 µs | 312,914 | 213,359 |
+| PasteUnicode | 11.66 µs | 2.89 µs | 4,120 | 1,264 |
+| PasteMixedCode | 5.43 µs | 3.48 µs | 2,648 | 2,176 |
+| OpenUtf8Book | 6.842 ms | 2.166 ms | 4,115,286 | 1,237,014 |
+| OpenWebArticle | 162.9 µs | 107.3 µs | 182,435 | 152,791 |
+| OpenMarkdownReadme | 83.3 µs | 69.3 µs | 92,813 | 84,905 |
+| JumpSentence | 5.57 ms | 5.32 ms | 148,513 | 58,494 |
+| HoldAndRelease | 5.77 ms | 5.62 ms | 146,412 | 43,592 |
+| ChangeSpeed | 4.87 ms | 4.95 ms | 46,263 | 46,427 |
+| ToggleSettings | 8.20 ms | 5.75 ms | 145,304 | 93,075 |
+| Playback | 42.4 ns | 48.9 ns | 0.040 | 0.336 |
+| DrawWord | 13.1 µs | 12.8 µs | 196 | 196 |
+| DrawVaried | 27.3 µs | 26.6 µs | 6,387 | 6,387 |
+
+Balancing the requested average adds about 6.5 ns per token in the playback walk. The allocation is 336 bytes **once per session** including the reusable timing window, divided by 1,000 steps. Other current medians: paused excerpt 28.6 ns, language detection 1.98 µs and motion filter 2.2 ns, each with zero managed allocation reported.
+
+## Browser responsiveness
+
+An additional Playwright spot check compared the deployed `b4d25fc` build with the local `58c08ae` publish in Chromium, software canvas, 390 × 844 CSS pixels at 2.625× density. The app was already running. Each row is the second import in the tab, timed from starting the interaction to a painted reading control, including automatic confirmation for paste and link dialogs. The last two columns are the longest main-thread tasks observed over that interval with `PerformanceObserver`.
+
+| Input | Before | After | Longest before | Longest after |
+| --- | ---: | ---: | ---: | ---: |
+| 3,000,000-character UTF-8 file | 2,073 ms | 635 ms | 934 ms | 205 ms |
+| 24,000-character clipboard paste | 1,242 ms | 243 ms | 675 ms | 56 ms |
+| Wikipedia *Plato*, 595,547-byte local HTML response | 695 ms | 807 ms | 270 ms | 58 ms |
+
+The file and paste used repeated prose with curly quotes and CRLF paragraph breaks. The file went from 3,058 browser Blob slices to 96. The longest remaining task for that file preceded the first slice, during file selection. For the article the tradeoff went the other way: streaming and yielding took longer overall, but let the browser paint and handle cancellation during parsing. These single observations include automation overhead and vary with machine load. `make browser-e2e` checks the published app's behavior without asserting machine-specific timing limits.
 
 ## A slow frame must not consume a word
 
