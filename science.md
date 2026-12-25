@@ -2,7 +2,7 @@
 
 **Start at 200 words per minute, keep each word visible until its successor, and make going back cheap.** Faster presentation can impair inference even when the reader can identify each word. Pausing and seeing the sentence again matters more than fine-tuning a universal “optimal” delay.
 
-This is a narrative review for an implementation, not a meta-analysis. The ten research sections cover **122 distinct empirical papers** (109 consulted in full, including manuscripts and preprints; 13 via primary abstracts only). Forster, Andreessen, Kosch and Galliussi inform two sections each and are counted once. A thesis supplement and two versions of the same paper aren't counted as additional studies. Some studies reuse data or materials. Titles are shortened; links identify the sources. Evidence about code review, dyslexia and motion cues is particularly indirect for one-word playback.
+This narrative review covers **135 distinct empirical papers** (119 consulted in full, including manuscripts and preprints; 16 via primary abstracts, sometimes supplemented by a thesis). Repeated citations, thesis supplements and different versions of the same paper count once. Some studies reuse data or materials. Titles are shortened; links identify the sources. Evidence about [delayed learning](#what-readers-remember), code review, dyslexia and motion cues is particularly indirect for one-word playback.
 
 ## Decisions implemented in Pace
 
@@ -68,7 +68,29 @@ In rapid serial visual presentation (RSVP), automatic holds change the pace. At 
 
 - [Weissheimer et al. (2017 issue), *Reading on mobile digital screens*](https://periodicoscientificos.ufmt.br/ojs/index.php/polifonia/article/view/6068) — full text. Fourteen Brazilian learners of English at A2 level averaged 3.5/7 with Spritz set to 100 WPM versus 3.9/7 with timed hypertext (*p* = .146). One slow setting on a desktop establishes no optimum.
 
-**Design heuristic.** Start around **200 delivered WPM** (300 ms per word on average), near the 195–220 WPM conditions above. Make **100–350 WPM** readily adjustable, with slower choices for unfamiliar language or dense prose and 300+ as an optional preview speed. Offer whole-sentence review. Before increasing speed, compare detail and inference scores on matched passages against self-paced reading. Show delivered WPM as `60 × words / playback seconds`, including automatic holds. To measure time saved, track net progress over total elapsed time, including stops and rereading. These are starting choices to test, not universal limits.
+**Who can use a faster pace?** Three different tasks show why a single cutoff would mislead:
+
+- [Schwalm, Radach & Kuperman (2026)](https://doi.org/10.1080/10888438.2025.2612649), Table 1. Among 42 students analyzed, comprehension fell from **57% at 360 WPM to 49% at 405**. Faster baseline readers did better. A moving highlight left the surrounding page visible; 360 is not an RSVP threshold.
+- [Christodoulou et al. (2014)](https://doi.org/10.1371/journal.pone.0100552), Table 1. At **150/240/600 WPM**, 12 typical readers scored **95/94/81%** and 12 readers with dyslexia **92/83/64%**. They judged five-word sentences in a scanner, not long passages.
+- [Moussaoui et al. (2025)](https://doi.org/10.1017/S1355617725101628). Relative to two displays requiring eye movements, centered RSVP improved accuracy by 6.96 percentage points in 38 students with ADHD. The change in 38 controls was −5.82 points (nonsignificant; group interaction *p* = .007). Only one timing was tested, with 50 ms blanks.
+
+**Design heuristic.** Start near the 195–220 WPM conditions above. Before increasing speed, compare detail and inference scores on matched passages against self-paced reading. Report delivered WPM as `60 × words / playback seconds`, including automatic holds, and net progress over total elapsed time, including stops and rereading.
+
+## What readers remember
+
+**Try recalling a claim and its reason before looking back.** The activity that wins an immediate quiz can lose a week later. These are text-learning experiments; none tested Pace or automatic one-word playback.
+
+| Question | Result and limit |
+| --- | --- |
+| Recall or reread? | [Roediger & Karpicke (2006)](https://doi.org/10.1111/j.1467-9280.2006.01693.x), Experiment 1. After equal time recalling or restudying short passages, 120 students recalled **75% vs 81%** of ideas after five minutes, **68% vs 54%** after two days and **56% vs 42%** after a week. This measured recall, not inference. |
+| When to stop? | [Stern & Halamish (2023)](https://doi.org/10.3389/fpsyg.2023.1301726). For 72 students, paragraph recall beat whole-text recall during practice (81% vs 54%) but lost after two days (37% vs 45%). Neither clearly beat restudy (42%). The texts were only 195–249 words. |
+| Does review transfer? | [McDaniel, Howard & Einstein (2009)](https://doi.org/10.1111/j.1467-9280.2009.02325.x), Table 2. On engineering passages first tested a week later, students who recited aloud between readings earned **44%** of problem-solving points, versus **30%** for rereading alone. Study times were similar. Short factual passages in Experiment 1 showed no clear inference gain. |
+| What should a prompt ask? | [Nguyen & McDaniel (2016)](https://doi.org/10.1037/xap0000066) found that judging readiness to **apply** a mechanism helped more than generic confidence judgments. [McCarthy & Hinze (2025)](https://doi.org/10.1002/acp.70093) found a seven-day advantage for self-explanation over thinking aloud, especially with subsequent retrieval, but no overall post-reading activity effect. Both primary abstracts. |
+| What needs another look? | [Thiede et al. (2003)](https://doi.org/10.1037/0022-0663.95.1.66). In a study of 66 students, writing five keywords per text after all six texts helped target rereading. New-question scores after selective review were 66% with delayed keywords, 51% with immediate keywords and 55% without. This was not a week-long retention test. |
+| Is delay alone enough? | [Greving & Richter (2019)](https://doi.org/10.3389/fpsyg.2018.02517). For 145 seventh-graders with outcome data, rereading immediately versus a week later favored immediate comprehension (47% vs 35%); a week after rereading the difference was inconclusive (26% vs 30%). |
+| Does presentation matter? | [Chung-Fat-Yim et al. (2017)](https://doi.org/10.1007/s11145-016-9704-2), Table 2. For 94 students, self-paced sentences took longer than pages (43 vs 37 minutes) without a clear one-week comprehension advantage (7.53 vs 7.13 out of 10). Whole sentences remained visible. |
+
+**Pace experiment:** At a voluntary stop, offer “What was the claim, and why?” before revealing the passage. Randomize matched texts between this option, time-matched rereading and ordinary playback. Reserve some texts for a first test seven days later: an immediate test is itself practice. Score ideas recalled, new inferences and total minutes separately, including skipped prompts.
 
 ## How to pace a one-word RSVP stream
 
@@ -83,6 +105,7 @@ In rapid serial visual presentation (RSVP), automatic holds change the pace. At 
 
 ### Adapting to words and passages
 
+- **[Öquist & Goldstein (2003)](https://doi.org/10.1016/S0953-5438%2803%2900039-0)** (primary abstract; [thesis, Tables 2–3](https://diva-portal.org/smash/get/diva2:169379/FULLTEXT01.pdf)). For 16 adults reading Swedish fiction in chunks, fixed, content-adaptive and context-adaptive timing yielded 249/260/258 WPM and 75/76/71% comprehension. Some workload ratings improved, but neither speed nor comprehension differed significantly.
 - **Legge et al. (1997), [Word length, contrast and visual span](https://doi.org/10.1016/S0042-6989(97)00017-5)** ([full text](https://legge.dl8.umn.edu/sites/legge.psych.umn.edu/files/2020-08/psychophysics_of_reading._xvi._the_visual_span_in_normal_and_low_vision_legge_ahn_klitz_luebker_1997.pdf), Table 3). For four readers of unrelated words at 1° character spacing, fitted reading time increased by 35.5 ms per letter at 100% contrast versus 204 ms at 1.5%. A small follow-up check (five readers) found no significant speed gain from exposure proportional to length. These slopes depend on viewing conditions.
 - **Aquilante et al. (2001), [Variable word duration in low vision](https://doi.org/10.1097/00006324-200105000-00012)** (primary abstract; sample size unreported there). With three length-based schedules versus constant timing, readers with central field loss read sentences **33% faster on average** under variable timing. Normally sighted older readers using central vision were fastest at constant duration. Make length weighting optional; the outcome was speed.
 - **Forster (1970), [Rapid word sequences of varying complexity](https://doi.org/10.3758/BF03210208)** (full text, Experiment 1). Fifty students saw six-word sequences at 62.5 ms per word. Report accuracy was 43% for two-letter words versus 82% for eight or more letters. Surrounding words may mask shorter ones at this extreme rate. Avoid steep discounts for short words.
@@ -91,6 +114,7 @@ In rapid serial visual presentation (RSVP), automatic holds change the pace. At 
 
 ### Context, spacing and interruptions
 
+- **[Guo & Wang (2018)](https://doi.org/10.1145/3242969.3243009)** ([manuscript, Study 1](https://storage.googleapis.com/gweb-research2023-media/pubtools/4595.pdf)). With repeated distractions, 18 adults reading emails on a simulated watch scored 57.5% on literal questions with gaze-controlled RSVP versus 23.9% with tap control. Test sentence replay after interruption separately; this comparison did not isolate it.
 - **Cocklin et al. (1984), [Text segmentation](https://doi.org/10.3758/BF03198304)** (full text, Experiment 3). Forty students answered more questions correctly when segments conveyed an idea than when split mechanically at similar average lengths (about 13 characters and 520 ms per segment). Favor meaningful replay boundaries; these were multiword displays.
 - **Chung (2004), [Vertical word spacing](https://doi.org/10.1097/00006324-200407000-00014)** ([full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC2734885/)). Five readers reported unrelated words with competing words above and below. Central reading speed approached the isolated-word rate around 1.2–1.5× standard line spacing; peripheral speed still lagged by about 25% at 2×. Keep nearby text clear of the active word.
 - **Blott, Rodd & Warren (2023), [Reinterpreting ambiguous sentences](https://doi.org/10.1080/23273798.2022.2159992)** (full text, Table 3). For 108 readers judging whether sentences made sense, ambiguity added 262 ms to correct responses after 250 ms/word RSVP versus 94 ms after whole-sentence display. These are decision costs, not prescribed pauses. Offer the full sentence for review.
