@@ -412,6 +412,29 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public void ContextFollowsReflowSourceChangesAndReplacementAtTheSameIndex()
+    {
+        using var app = new ReaderWindow();
+        app.Tap("SampleButton");
+        var reader = app.Get<ReaderView>("Reader");
+        reader.Load(new("An ordinary\nsoft wrap.\n```\n  return answer;\n```\nNow back to prose.", "notes"));
+        Assert.Equal("An ordinary soft wrap.", app.Sentence);
+        app.Tap("NextButton");
+        Assert.Equal("  return answer;", app.Sentence);
+        app.Tap("NextButton");
+        Assert.Equal("Now back to prose.", app.Sentence);
+        reader.ApplySettings(new(WideSpacing: true));
+        Assert.Equal("Now back to prose.", app.Sentence);
+        app.Tap("PreviousButton");
+        Assert.Equal("  return answer;", app.Sentence);
+        reader.ApplySettings(new());
+        app.Tap("PreviousButton");
+        reader.Load(new("A replacement.", "next"));
+        Assert.Equal("A replacement.", app.Sentence);
+        Assert.Equal("1 / 2", app.Get<TextBlock>("ProgressText").Text);
+    }
+
+    [AvaloniaFact]
     public async Task WithoutAFrameNoTimerAdvancesAndRepeatedWordsEachNeedTheirOwnFrame()
     {
         using var app = new ReaderWindow();

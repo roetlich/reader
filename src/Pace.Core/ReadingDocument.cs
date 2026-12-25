@@ -1,14 +1,19 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Pace.Core;
 
-public enum TokenKind { Text, Identifier, Keyword, Number, Operator, String, Comment }
+public enum TokenKind : byte { Text, Identifier, Keyword, Number, Operator, String, Comment }
 
 // Store ranges into one immutable source. A book doesn't need a managed string for each word.
 public readonly record struct Token(int Offset, int Length, TokenKind Kind = TokenKind.Text)
 {
+    // Even a single grapheme can have thousands of combining marks. The document
+    // limit fits in 23 bits, leaving a byte for kind without padding every token.
+    private readonly int _lengthAndKind = (Length << 8) | (byte)Kind;
+    public int Length => _lengthAndKind >> 8;
+    public TokenKind Kind => (TokenKind)(_lengthAndKind & 0xff);
     public int End => Offset + Length;
 }
 
@@ -49,8 +54,10 @@ public sealed partial class ReadingDocument
         Source = source.ReplaceLineEndings("\n");
         Title = title;
         var sourceFile = !article && CodeExtensions.Contains(Path.GetExtension(title));
-        _tokens = new(Source.Length / (sourceFile ? 3 : 6));
-        _starts = new(Source.Length / 72);
+        // Allow for spaces and punctuation. Underestimating by even one word
+        // otherwise causes List to double and copy a book-sized array.
+        _tokens = new(Source.Length / (sourceFile ? 3 : 5) + 1);
+        _starts = new(Source.Length / 48 + 1);
         Tokenize(sourceFile, article);
         if (_tokens.Count == 0) throw new InvalidDataException("There’s no text to read.");
     }
@@ -60,23 +67,52 @@ public sealed partial class ReadingDocument
         // Storage providers (notably Android and the browser) may return non-seekable streams.
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true),
             detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        var text = new StringBuilder();
-        var buffer = new char[8192];
+        var pool = ArrayPool<char>.Shared;
+        var buffer = pool.Rent(8192);
         try
         {
-            int count;
-            while ((count = await reader.ReadAsync(buffer)) != 0)
+            var length = 0;
+            while (true)
             {
-                if (text.Length + count > MaxCharacters)
+                if (length == buffer.Length)
+                {
+                    var larger = pool.Rent(Math.Min(MaxCharacters + 1, length * 2));
+                    buffer.CopyTo(larger, 0);
+                    pool.Return(buffer, clearArray: true);
+                    buffer = larger;
+                }
+                var count = await reader.ReadAsync(buffer.AsMemory(length)).ConfigureAwait(false);
+                if (count == 0) break;
+                length += count;
+                if (length > MaxCharacters)
                     throw new InvalidDataException("Choose a file under four million characters.");
-                text.Append(buffer, 0, count);
             }
+            // Compact CRLF in the scratch buffer before making the immutable string.
+            // The constructor still normalizes other Unicode line separators.
+            var text = buffer.AsSpan(0, length);
+            var first = text.IndexOf('\r');
+            if (first >= 0)
+            {
+                var dest = first;
+                for (var i = first; i < text.Length; i++)
+                {
+                    var c = text[i];
+                    if (c == '\r')
+                    {
+                        c = '\n';
+                        if (i + 1 < text.Length && text[i + 1] == '\n') i++;
+                    }
+                    text[dest++] = c;
+                }
+                text = text[..dest];
+            }
+            return new(text.ToString(), title);
         }
         catch (DecoderFallbackException)
         {
             throw new InvalidDataException("Choose a UTF-8 text or source file.");
         }
-        return new(text.ToString(), title);
+        finally { pool.Return(buffer, clearArray: true); }
     }
 
     public Segment SegmentAt(int index)
@@ -124,9 +160,6 @@ public sealed partial class ReadingDocument
     }
 
     // A soft wrap can continue a sentence. A blank line or a line of code is a hard boundary.
-    [GeneratedRegex(@"(?:[^\s。！？]+[。！？]*|[。！？]+)[”’」』]*")]
-    private static partial Regex ProseWords();
-
     private void Tokenize(bool sourceFile, bool article)
     {
         var newSentence = true;
@@ -134,18 +167,19 @@ public sealed partial class ReadingDocument
         foreach (var range in Source.AsSpan().Split('\n'))
         {
             var line = Source.AsSpan(range);
-            if (line.IsWhiteSpace())
+            var trimmed = line.Trim();
+            if (trimmed.IsEmpty)
             {
                 newSentence = true;
                 continue;
             }
-            if (!sourceFile && line.TrimStart().StartsWith("```"))
+            if (!sourceFile && trimmed.StartsWith("```"))
             {
                 fenced = !fenced;
                 newSentence = true;
                 continue;
             }
-            if (sourceFile || fenced || !article && CodeLine().IsMatch(line.Trim()))
+            if (sourceFile || fenced || !article && LooksLikeCode(trimmed))
             {
                 _starts.Add(_tokens.Count);
                 TokenizeCode(line, range.Start.Value);
@@ -153,14 +187,37 @@ public sealed partial class ReadingDocument
                 continue;
             }
 
-            foreach (var match in ProseWords().EnumerateMatches(line))
-            {
-                if (newSentence) _starts.Add(_tokens.Count);
-                var offset = range.Start.Value + match.Index;
-                AddToken(offset, match.Length);
-                newSentence = EndsSentence(line.Slice(match.Index, match.Length), line[(match.Index + match.Length)..]);
-            }
+            newSentence = TokenizeWords(line, range.Start.Value, TokenKind.Text, newSentence);
         }
+    }
+
+    // Prose, strings and comments share a linear scan. Ideographic sentence marks
+    // can delimit adjacent sentences without spaces; keep their closing quotes.
+    private bool TokenizeWords(ReadOnlySpan<char> text, int offset, TokenKind kind, bool newSentence = false)
+    {
+        for (var i = 0; i < text.Length;)
+        {
+            if (char.IsWhiteSpace(text[i]))
+            {
+                i++;
+                continue;
+            }
+            var start = i;
+            do
+            {
+                if (text[i++] is '。' or '！' or '？')
+                {
+                    while (i < text.Length && text[i] is '。' or '！' or '？') i++;
+                    while (i < text.Length && text[i] is '”' or '’' or '」' or '』') i++;
+                    break;
+                }
+            }
+            while (i < text.Length && !char.IsWhiteSpace(text[i]));
+            if (newSentence) _starts.Add(_tokens.Count);
+            AddToken(offset + start, i - start, kind);
+            newSentence = kind == TokenKind.Text && EndsSentence(text[start..i], text[i..]);
+        }
+        return newSentence;
     }
 
     private static readonly HashSet<string> Abbreviations = [with(StringComparer.OrdinalIgnoreCase),
@@ -171,6 +228,7 @@ public sealed partial class ReadingDocument
 
     private static bool EndsSentence(ReadOnlySpan<char> word, ReadOnlySpan<char> following)
     {
+        if (char.IsAsciiLetterOrDigit(word[^1])) return false;
         var text = WithoutClosers(word);
         if (text.IsEmpty) return false;
         if (text[^1] is '!' or '?' or '…' or '。' or '！' or '？') return true;

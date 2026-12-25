@@ -17,10 +17,20 @@ public partial class ReaderView
     private bool _hovering;
     private Segment _excerpt;
     private int _contextOffset;
+    private int _contextIndex = -1;
+    private readonly Run _before = new(), _current = new() { FontWeight = FontWeight.SemiBold }, _after = new();
 
-    private void ShowSentence()
+    private void ClearSentence()
     {
-        if (_session is null) return;
+        _contextIndex = -1;
+        ContextText.Inlines!.Clear();
+        _before.Text = _current.Text = _after.Text = null;
+    }
+
+    private void ShowSentence(bool reflow = false)
+    {
+        if (_session is null || !reflow && _contextIndex == _session.Index) return;
+        _contextIndex = _session.Index;
         var document = _session.Document;
         var words = document.Tokens;
         var sentence = _session.Sentence;
@@ -28,16 +38,46 @@ public partial class ReaderView
         var budget = (int)((Bounds.Height < 445 ? 76 : Bounds.Width < 600 ? 108 : 180) / scale);
         _excerpt = document.Excerpt(_session.Index, budget);
         var inlines = ContextText.Inlines!;
-        inlines.Clear();
         var prefix = _excerpt.Start > sentence.Start ? "… " : "";
+        var suffix = _excerpt.End < sentence.End ? " …" : "";
+        var first = words[_excerpt.Start].Offset;
         if (_excerpt.Start == sentence.Start && _session.Current.Kind != TokenKind.Text)
         {
             // Keep source indentation visible, while bounding whitespace on generated files.
-            var offset = words[sentence.Start].Offset;
-            var start = document.Source.AsSpan(0, offset).LastIndexOf('\n') + 1;
-            prefix = document.Source[Math.Max(start, offset - 12)..offset];
+            var indent = document.Source.AsSpan(Math.Max(0, first - 12)..first);
+            prefix = indent[(indent.LastIndexOf('\n') + 1)..].ToString();
         }
-        _contextOffset = words[_excerpt.Start].Offset - prefix.Length;
+        _contextOffset = first - prefix.Length;
+        if (_session.Current.Kind == TokenKind.Text && !_settings.WideSpacing)
+        {
+            // Only the selection has a different style. Keep these runs attached
+            // between sentences, preserving source offsets for hit testing.
+            if (inlines.Count == 0 || inlines[0] != _before)
+            {
+                inlines.Clear();
+                inlines.AddRange([_before, _current, _after]);
+            }
+            var current = _session.Current;
+            var last = words[_excerpt.End - 1].End;
+            _before.Text = string.Concat(prefix, document.Source.AsSpan(first..current.Offset)).Replace('\n', ' ');
+            _current.Text = CurrentWord.Word;
+            _current.Background = CurrentWord.Typography.Colors.Selection;
+            _after.Text = string.Concat(document.Source.AsSpan(current.End..last), suffix).Replace('\n', ' ');
+        }
+        else
+        {
+            inlines.Clear();
+            ShowStyledExcerpt(document, prefix, suffix);
+        }
+        ContextArea.Offset = default;
+        // Bring the selected word into view only after the paused text has reflowed.
+        Dispatcher.UIThread.Post(ScrollToCurrent, DispatcherPriority.Loaded);
+    }
+
+    private void ShowStyledExcerpt(ReadingDocument document, string prefix, string suffix)
+    {
+        var words = document.Tokens;
+        var inlines = ContextText.Inlines!;
         if (prefix.Length > 0) inlines.Add(new Run(prefix));
         var colors = CurrentWord.Typography.Colors;
         for (var i = _excerpt.Start; i < _excerpt.End; i++)
@@ -53,18 +93,14 @@ public partial class ReaderView
                 inlines.Add(gap);
             }
             var run = new Run(document.AsSpan(token).ToString()) { Foreground = colors.For(token.Kind) };
-            if (i == _session.Index)
+            if (i == _contextIndex)
             {
                 run.Background = colors.Selection;
                 run.FontWeight = FontWeight.SemiBold;
             }
             inlines.Add(run);
         }
-        if (_excerpt.End < sentence.End) inlines.Add(new Run(" …"));
-        ContextArea.Offset = default;
-        // Font enlargement and landscape can leave only one line of space. Bring the highlighted
-        // word into view after reflow, keeping the scroll position stable while the reader reviews it.
-        Dispatcher.UIThread.Post(ScrollToCurrent, DispatcherPriority.Loaded);
+        if (suffix.Length > 0) inlines.Add(new Run(suffix));
     }
 
     private void ScrollToCurrent()

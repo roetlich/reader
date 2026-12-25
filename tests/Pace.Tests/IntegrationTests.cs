@@ -68,6 +68,34 @@ public sealed class IntegrationTests
     }
 
     [Fact]
+    public async Task MultiBufferImportsNormalizeBoundariesAndKeepSourceOffsets()
+    {
+        // Put CR at the end of the first buffer, then mix line separators and a
+        // surrogate pair. The positions must still match a literal paste.
+        var text = new string(' ', 8191) + "\r\nDr. Moon\rread it.\r\rNext\u2028line.\n\n«Café ☕» 🧭";
+        await using var stream = new ShortReads(Encoding.UTF8.GetBytes(text));
+        var doc = await ReadingDocument.FromStreamAsync(stream, "notes.txt");
+        Assert.Equal(text.ReplaceLineEndings("\n"), doc.Source);
+        var reader = new ReadingSession(doc);
+        Assert.Equal("Dr. Moon\nread it.", doc.TextOf(reader.Sentence));
+        reader.Next();
+        Assert.Equal("Next\nline.", doc.TextOf(reader.Sentence));
+        reader.Next();
+        Assert.Equal("«Café ☕» 🧭", doc.TextOf(reader.Sentence));
+    }
+
+    [Fact]
+    public async Task FileLimitAppliesBeforeCrLfCompaction()
+    {
+        var bytes = new byte[ReadingDocument.MaxCharacters + 1];
+        bytes.AsSpan().Fill((byte)' ');
+        "\r\nEnd"u8.CopyTo(bytes.AsSpan(^5));
+        await using var stream = new MemoryStream(bytes);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "large.txt"));
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
     public async Task NonWordsAndPrecancelledLookupsNeverMakeNetworkRequests()
     {
         using var http = new HttpClient(new ResponseHandler((_, _) => throw new Xunit.Sdk.XunitException("Unexpected request")));

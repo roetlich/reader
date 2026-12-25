@@ -15,6 +15,7 @@ public partial class ReaderView : UserControl
     private readonly DispatcherTimer _clock = new();
     private ReaderSettings _settings = new();
     private ReadingSession? _session;
+    private int _shownIndex = -1;
     private bool _spaceHeld;
     private IPointer? _heldPointer;
     private readonly Action _beginDwell;
@@ -66,7 +67,8 @@ public partial class ReaderView : UserControl
     {
         Pause();
         CurrentWord.Clear();
-        ContextText.Inlines!.Clear();
+        ClearSentence();
+        _shownIndex = -1;
         _session = document is null ? null : new(document);
         Refresh();
     }
@@ -90,11 +92,12 @@ public partial class ReaderView : UserControl
         Stage.Margin = new(inset, 0);
         ContextArea.Margin = new(16 - inset, side || Bounds.Height < 500 ? 10 : 24, 16 - inset, 8);
         ContextText.FontFamily = CurrentWord.Typography.Family;
+        ContextText.Foreground = CurrentWord.Typography.Colors.For(TokenKind.Text);
         ContextText.FontSize = (Bounds.Width < 600 || side ? 17 : 19) * _settings.SentenceScale / 100d;
         ContextText.LineHeight = ContextText.FontSize * (_settings.WideSpacing ? 1.8 : 1.55);
         ContextText.LetterSpacing = CurrentWord.Typography.Tracking(ContextText.FontSize);
         SizeWordBox();
-        if (_session is { Playing: false }) ShowSentence();
+        if (_session is { Playing: false }) ShowSentence(reflow: true);
     }
 
     private void SizeWordBox()
@@ -183,7 +186,12 @@ public partial class ReaderView : UserControl
         var pointer = _heldPointer;
         _heldPointer = null;
         pointer?.Capture(null);
-        _session?.Pause();
+        if (_session is not { Playing: true })
+        {
+            DismissDefinition();
+            return;
+        }
+        _session.Pause();
         Refresh();
     }
 
@@ -204,11 +212,19 @@ public partial class ReaderView : UserControl
         DismissDefinition();
         Dots.Listen(_settings.MotionCues && _session is { Playing: true } ? Motion : null, CurrentWord.Typography.Colors.Dot);
         if (_session is null) return;
-        CurrentWord.Show(_session.CurrentText.ToString(), _session.Current.Kind, _session.Playing ? _beginDwell : null);
-        ShowProgress();
+        // Play/pause needs a fresh render acknowledgement even at the same index,
+        // but neither the text nor the progress counter has changed in that case.
+        var moved = _session.Index != _shownIndex;
+        var text = moved ? _session.CurrentText.ToString() : CurrentWord.Word;
+        CurrentWord.Show(text, _session.Current.Kind, _session.Playing ? _beginDwell : null);
+        if (moved)
+        {
+            _shownIndex = _session.Index;
+            ShowProgress();
+            PreviousButton.IsEnabled = _session.Index > 0;
+            NextButton.IsEnabled = _session.CanGoNext;
+        }
         ShowPlayState();
-        PreviousButton.IsEnabled = _session.Index > 0;
-        NextButton.IsEnabled = _session.CanGoNext;
         ContextArea.IsVisible = !_session.Playing;
         if (!_session.Playing) ShowSentence();
     }
@@ -228,6 +244,7 @@ public partial class ReaderView : UserControl
         var label = playing ? (_settings.HoldToRead ? "Release to pause" : "Pause")
             : finished ? (_settings.HoldToRead ? "Hold to replay" : "Replay")
             : _settings.HoldToRead ? "Hold to read" : "Play";
+        if (PlayLabel.Text == label) return;
         PlayLabel.Text = label;
         AutomationProperties.SetName(PlayButton, label);
         PlayGlyph.Data = (Geometry)Application.Current!.Resources[playing ? "PauseIcon" : "PlayIcon"]!;

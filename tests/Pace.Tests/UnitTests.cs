@@ -177,6 +177,28 @@ public sealed class UnitTests
     }
 
     [Fact]
+    public void UnicodeWhitespaceCjkPunctuationAndIdentifierRunsRetainTheirTextAndKinds()
+    {
+        var doc = new ReadingDocument("One\u00a0two\u2003three. 「まだ？！」次。\nreturn totalHTTP2Count__v3\n// Hello。次！", "Pasted text");
+        Assert.Equal(["One", "two", "three.", "「まだ？！」", "次。", "return", "total", "HTTP2", "Count", "__v3", "//", "Hello。", "次！"],
+            doc.Tokens.Select(t => doc.AsSpan(t).ToString()));
+        Assert.Equal(TokenKind.Keyword, doc.Tokens[5].Kind);
+        Assert.Equal("return totalHTTP2Count__v3", doc.TextOf(doc.SegmentAt(9)));
+        Assert.Equal("// Hello。次！", doc.TextOf(doc.SegmentAt(11)));
+        Assert.Equal(TokenKind.Comment, doc.Tokens[^1].Kind);
+    }
+
+    [Fact]
+    public void SingleGraphemeLengthsAndOffsetsCanExceedSixteenBits()
+    {
+        var grapheme = "a" + new string('\u0301', 70_000);
+        var doc = new ReadingDocument(grapheme + " next.", "text");
+        Assert.Equal(2, doc.Tokens.Count);
+        Assert.Equal(grapheme, doc.AsSpan(doc.Tokens[0]).ToString());
+        Assert.Equal("next.", doc.AsSpan(doc.Tokens[1]).ToString());
+    }
+
+    [Fact]
     public void VeryLongTokensNeverLoseACharacterOrSplitAGrapheme()
     {
         var text = new string('a', 31) + "👩‍🚀" + new string('b', 200);

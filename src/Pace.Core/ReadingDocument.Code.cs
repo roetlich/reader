@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.RegularExpressions;
 
 namespace Pace.Core;
@@ -13,7 +14,12 @@ public sealed partial class ReadingDocument
         "try", "type", "using", "var", "void", "while", "with", "yield"
     ];
 
-    // Prefer prose when a pasted line is ambiguous. Explicit source files and fenced blocks bypass this check.
+    // All code patterns below except a bare return statement require one of these
+    // characters. Skip the regex for the common case of ordinary prose.
+    private static readonly SearchValues<char> CodeMarkers = SearchValues.Create("/{}(;:=");
+    private static bool LooksLikeCode(ReadOnlySpan<char> line) =>
+        (line.ContainsAny(CodeMarkers) || line.StartsWith("return")) && CodeLine().IsMatch(line);
+
     [GeneratedRegex("""
         ^(?:// | /\* | [\{\}] | (?:if|for|while|switch) \s* \( | [\w.]+ \( )
         | ^(?:def|fn|func|class|interface|namespace|import|using|var|let|const|public|private|return|static|int|float|string|bool) \b .* [;:({=]
@@ -30,9 +36,6 @@ public sealed partial class ReadingDocument
         | [\uD800-\uDBFF][\uDC00-\uDFFF] | \S
         """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Lexemes();
-
-    [GeneratedRegex(@"(?<=[\p{Ll}\d])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=[^_])(?=_)")]
-    private static partial Regex IdentifierBreaks();
 
     private void TokenizeCode(ReadOnlySpan<char> line, int lineOffset)
     {
@@ -53,14 +56,23 @@ public sealed partial class ReadingDocument
             };
             if (kind is TokenKind.String or TokenKind.Comment)
             {
-                foreach (var word in ProseWords().EnumerateMatches(value))
-                    AddToken(start + word.Index, word.Length, kind);
+                TokenizeWords(value, start, kind);
             }
             else if (kind == TokenKind.Identifier && value.Length > 6)
             {
                 // Read HTTPRequest_id as HTTP, Request, _id; the paused line uses the original spacing.
-                foreach (var part in IdentifierBreaks().EnumerateSplits(value))
-                    AddToken(start + part.Start.Value, part.End.Value - part.Start.Value, kind);
+                var part = 0;
+                for (var i = 1; i < value.Length; i++)
+                {
+                    var previous = value[i - 1];
+                    var split = value[i] == '_' && previous != '_' || char.IsUpper(value[i]) &&
+                        (char.IsLower(previous) || char.IsDigit(previous) ||
+                         char.IsUpper(previous) && i + 1 < value.Length && char.IsLower(value[i + 1]));
+                    if (!split) continue;
+                    AddToken(start + part, i - part, kind);
+                    part = i;
+                }
+                AddToken(start + part, value.Length - part, kind);
             }
             else AddToken(start, match.Length, kind);
         }
