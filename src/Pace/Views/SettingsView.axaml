@@ -41,7 +41,7 @@
             <ToggleSwitch Grid.Column="1" x:Name="HoldSwitch" AutomationProperties.Name="Hold to read" />
             <StackPanel Grid.Row="1" Classes="setting">
               <TextBlock Classes="name" Text="Adaptive timing" />
-              <TextBlock Classes="detail" Text="Give long words and punctuation extra time." />
+              <TextBlock Classes="detail" Text="Vary word times around your average speed." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Grid.Row="1" x:Name="TimingSwitch" AutomationProperties.Name="Adaptive timing" />
             <StackPanel Grid.Row="2" Classes="setting">

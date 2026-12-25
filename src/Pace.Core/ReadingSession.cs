@@ -2,6 +2,12 @@ namespace Pace.Core;
 
 public sealed class ReadingSession(ReadingDocument document)
 {
+    // Small, index-aligned windows keep the requested mean without scanning an
+    // entire book on open, seek or slider movement. No wall-clock catch-up.
+    private const int WindowSize = 32;
+    private readonly TimeSpan[] _dwells = new TimeSpan[Math.Min(WindowSize, document.Tokens.Count)];
+    private int _windowStart = -1, _windowSpeed;
+
     public ReadingDocument Document { get; } = document;
     public int Index { get; private set; }
     public bool Playing { get; private set; }
@@ -10,8 +16,20 @@ public sealed class ReadingSession(ReadingDocument document)
     public ReadOnlySpan<char> CurrentText => Document.AsSpan(Current);
     public Segment Sentence { get; private set; } = document.SegmentAt(0);
     public bool CanGoNext => Sentence.End < Document.Tokens.Count;
-    public TimeSpan Delay(ReaderSettings settings) =>
-        Pacing.Duration(CurrentText, Current.Kind, Index + 1 == Sentence.End, settings);
+
+    public TimeSpan Delay(ReaderSettings settings)
+    {
+        if (!settings.AdaptiveTiming) return TimeSpan.FromMilliseconds(60_000d / settings.WordsPerMinute);
+        var start = Index / WindowSize * WindowSize;
+        if (_windowStart != start || _windowSpeed != settings.WordsPerMinute)
+        {
+            var count = Math.Min(WindowSize, Document.Tokens.Count - start);
+            Pacing.Balance(Document, start, _dwells.AsSpan(0, count), settings);
+            _windowStart = start;
+            _windowSpeed = settings.WordsPerMinute;
+        }
+        return _dwells[Index - start];
+    }
 
     public void Play()
     {

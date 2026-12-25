@@ -6,11 +6,11 @@ This narrative review covers **135 distinct empirical papers** (119 consulted in
 
 ## Decisions implemented in Pace
 
-The [clock rules](src/Pace.Core/Pacing.cs) use one automatic schedule, with an option for uniform timing. The figures below are **engineering starting points**. No experiment tested this precise combination. The WPM control sets the **base** interval `B = 60,000 / WPM` milliseconds. Holds add time; actual throughput also depends on the text and device. There are no blank frames between words.
+The [clock rules](src/Pace.Core/Pacing.cs) use one automatic schedule, with an option for uniform timing. The figures below are **engineering starting points**. No experiment tested this precise combination. The WPM control sets a **target average** interval `B = 60,000 / WPM` milliseconds. The table gives raw weights before balancing. There are no blank frames between words.
 
 | Decision | At 200 WPM | Basis and limits |
 | --- | ---: | --- |
-| Default 200, slider 80–400 in steps of 10 | 300 ms | Ricciardi et al. (2020) found an inference cost at 268 delivered WPM, not a significant difference at 195. Gannon et al. tested 219. The range offers slower study and faster skimming; its endpoints aren't thresholds. |
+| Default 200, slider 80–750 in steps of 10 | 300 ms | Ricciardi et al. (2020) found an inference cost at 268 delivered WPM, not a significant difference at 195. Gannon et al. tested 219. The upper range is for optional skimming; 750 WPM is a product limit, not a research recommendation. |
 | +2% of B per letter or digit beyond six, capped at +15% | `philosophy` 324 ms | +6 ms per extra letter lies between MECO's first-fixation and gaze slopes. The cap limits unevenness. Length isn't equivalent to difficulty. |
 | Small list of bare, short, very common words, ×0.94 away from a boundary | `the` 282 ms, `not` 300 ms | The 18 ms discount is comparable in scale to Rayner et al.'s predictability contrast, **not** a measured article benefit. No skipping, blanket stop-word rule, corpus frequency score or negation discount. |
 | Comma, colon, semicolon or em dash: +10% of B, clamped to 20–35 ms | `river,` 330 ms | Warren and Angele report local differences around 30 ms. Punctuation is a simple proxy, not a clause parser. |
@@ -18,7 +18,9 @@ The [clock rules](src/Pace.Core/Pacing.cs) use one automatic schedule, with an o
 | Code: only interior single-character separators ×0.85 | `(` 255 ms, `!=` 300 ms | Busjahn et al. found less gaze on separators; 15% is a modest trial reduction, not an empirically estimated speed. Preserve operators, spelling and a way to revisit the line. |
 | Fixed guide and an optional accent | letter 3 in `river` | For `n` grapheme clusters inside surrounding punctuation, use one-based `1 + floor(0.4n)`. Center the shaped letter horizontally and keep a shared baseline. The accent `#C84224` on `#FBFAF6` has 4.72:1 contrast. Kosch et al. found no significant advantage for coloring. |
 
-For example, `The river, not philosophy.` takes `282 + 330 + 300 + (324 + 90) = 1,326 ms`, about **181 WPM** excluding user stops and scheduling overhead. With adaptive timing off, it takes 1,200 ms. On pause, restore the sentence (a window around the current word for very long sentences), and let the reader restart it or go back to an earlier one. These decisions reflect the regression experiments below and [Benedetto et al. (2015)](https://doi.org/10.1016/j.chb.2014.12.043), who found lower literal comprehension and more visual fatigue in their Spritz condition.
+Pace divides a document into fixed windows of up to 32 tokens. In each window it multiplies every raw dwell by `token count × B / sum of raw dwells`, rounding cumulative boundaries to milliseconds. At 200 WPM, `The river, not philosophy.` starts with `282 + 330 + 300 + 414 = 1,326 ms`. Balancing gives `255 + 299 + 271 + 375 = 1,200 ms`, the same total as four uniform beats. Negators keep the weight of an ordinary word. No time is subtracted for a late frame: actual throughput can be slower.
+
+On pause, restore the sentence (a window around the current word for very long sentences), and let the reader restart it or go back to an earlier one. These decisions reflect the regression experiments below and [Benedetto et al. (2015)](https://doi.org/10.1016/j.chb.2014.12.043), who found lower literal comprehension and more visual fatigue in their Spritz condition.
 
 ### Typography and movement in the app
 

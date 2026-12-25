@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -93,6 +94,8 @@ public partial class MainView : UserControl
         var wide = Bounds.Width >= 600;
         var shortScreen = Bounds.Height < 540;
         Header.Margin = wide && !shortScreen ? new(36, 22, 30, 0) : new(16, 8, 10, 0);
+        SpeedIcon.IsVisible = Bounds.Width >= 370;
+        HeaderSpeedText.FontSize = Bounds.Width < 350 ? 12 : 14;
         Welcome.FontSize = wide && !shortScreen ? 54 : Bounds.Width < 355 ? 36 : 42;
         Welcome.Margin = new(0, shortScreen ? 6 : 20, 0, 0);
         Introduction.FontSize = wide ? 18 : Bounds.Width < 355 ? 14 : 16;
@@ -289,7 +292,8 @@ public partial class MainView : UserControl
     {
         _settings = settings;
         Application.Current!.RequestedThemeVariant = settings.DarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
-        HeaderSpeedText.Text = $"{settings.WordsPerMinute} WPM";
+        HeaderSpeedText.Text = settings.AdaptiveTiming ? $"{settings.WordsPerMinute} WPM average" : $"{settings.WordsPerMinute} WPM";
+        AutomationProperties.SetName(HeaderSpeed, settings.AdaptiveTiming ? "Average reading speed" : "Reading speed");
         Reader.ApplySettings(settings);
     }
 

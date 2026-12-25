@@ -21,7 +21,7 @@ public sealed record ReaderSettings(
     bool DarkTheme = false)
 {
     public const int MinSpeed = 80;
-    public const int MaxSpeed = 400;
+    public const int MaxSpeed = 750;
     public const int MinScale = 80;
     public const int MaxScale = 150;
     public const int MaxDesktopWordScale = 300;

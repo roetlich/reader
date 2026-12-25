@@ -42,6 +42,8 @@ public static class Pacing
         return start..(start + StringInfo.GetNextTextElementLength(text[start..]));
     }
 
+    // Raw relative durations, including punctuation. Balance applies the same
+    // scale to every token so the selected WPM includes these holds.
     public static TimeSpan Duration(ReadOnlySpan<char> text, TokenKind kind, bool segmentEnd, ReaderSettings settings)
     {
         var beat = 60_000d / settings.WordsPerMinute;
@@ -67,5 +69,32 @@ public static class Pacing
         else if (kind == TokenKind.Text && !word.IsEmpty && word[^1] is ',' or ':' or ';' or '—' or '，' or '；' or '：')
             pause = Math.Clamp(beat * 0.10, 20, 35);
         return TimeSpan.FromMilliseconds(beat * weight + pause);
+    }
+
+    internal static void Balance(ReadingDocument document, int start, Span<TimeSpan> dwells, ReaderSettings settings)
+    {
+        long total = 0;
+        var end = start;
+        for (var i = 0; i < dwells.Length; i++)
+        {
+            var index = start + i;
+            if (index == end) end = document.SegmentAt(index).End;
+            var token = document.Tokens[index];
+            dwells[i] = Duration(document.AsSpan(token), token.Kind, index + 1 == end, settings);
+            total += dwells[i].Ticks;
+        }
+
+        // The UI timer has millisecond precision. Round cumulative boundaries so
+        // fractional milliseconds don't accumulate, even at the fastest setting.
+        var budget = 60_000d * dwells.Length / settings.WordsPerMinute;
+        long elapsed = 0;
+        var previous = 0;
+        foreach (ref var dwell in dwells)
+        {
+            elapsed += dwell.Ticks;
+            var next = (int)Math.Round(elapsed * budget / total);
+            dwell = TimeSpan.FromMilliseconds(next - previous);
+            previous = next;
+        }
     }
 }

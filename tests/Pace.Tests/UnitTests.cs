@@ -153,7 +153,7 @@ public sealed class UnitTests
         var session = new ReadingSession(new("The river, not philosophy.", "sentence"));
         var settings = new ReaderSettings();
         session.Play();
-        foreach (var milliseconds in new[] { 282, 330, 300, 414 })
+        foreach (var milliseconds in new[] { 255, 299, 271, 375 })
         {
             Assert.Equal(milliseconds, session.Delay(settings).TotalMilliseconds, 3);
             Assert.Equal(300, session.Delay(settings with { AdaptiveTiming = false }).TotalMilliseconds);
@@ -164,6 +164,45 @@ public sealed class UnitTests
         Assert.Equal(300, Pacing.Duration("a", TokenKind.Identifier, false, settings).TotalMilliseconds);
         Assert.Equal(300, Pacing.Duration("!=", TokenKind.Operator, false, settings).TotalMilliseconds);
         Assert.True(Pacing.Duration("(", TokenKind.Operator, false, settings).TotalMilliseconds < 300);
+    }
+
+    [Theory]
+    [InlineData(80)]
+    [InlineData(200)]
+    [InlineData(430)]
+    [InlineData(750)]
+    public void AdaptiveAverageIncludesPausesAcrossProseCodeAndPartialWindows(int speed)
+    {
+        var source = string.Concat(Enumerable.Repeat("The birds, extraordinary birds! We can’t miss them.\n\n", 11)) +
+            "```cs\nif (first != last)\n  return last;\n```\nDone.";
+        var reader = new ReadingSession(new(source, "study"));
+        var settings = new ReaderSettings(WordsPerMinute: speed);
+        reader.Play();
+        var delays = new List<double>();
+        while (reader.Playing)
+        {
+            delays.Add(reader.Delay(settings).TotalMilliseconds);
+            reader.Advance();
+        }
+        Assert.Equal(reader.Document.Tokens.Count, delays.Count);
+        Assert.True(delays.Min() > 0);
+        Assert.True(delays[0] < delays[1] && delays[1] < delays[3]);
+        Assert.InRange(Math.Abs(delays.Average() - 60_000d / speed), 0, 0.02);
+    }
+
+    [Fact]
+    public void ChangingSpeedOrRewindingRebalancesTheSameWordsWithoutAccumulatingTime()
+    {
+        var reader = new ReadingSession(new("The river, not philosophy. Another thought.", "text"));
+        var normal = new ReaderSettings();
+        var original = reader.Delay(normal);
+        var fast = normal with { WordsPerMinute = 750 };
+        Assert.True(reader.Delay(fast) < original);
+        Assert.Equal(TimeSpan.FromMilliseconds(80), reader.Delay(fast with { AdaptiveTiming = false }));
+        reader.Next();
+        reader.Previous();
+        Assert.Equal(original, reader.Delay(normal));
+        Assert.Equal(750, (normal with { WordsPerMinute = 999 }).Validated().WordsPerMinute);
     }
 
     [Fact]

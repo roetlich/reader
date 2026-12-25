@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Pace.Core;
@@ -7,6 +8,18 @@ namespace Pace.Views;
 public partial class SpeedControl : UserControl
 {
     public event Action<int>? SpeedChanged;
+
+    public bool Adaptive
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SpeedUnit.Text = value ? "WPM average" : "WPM";
+            AutomationProperties.SetName(SpeedSlider, value ? "Average words per minute" : "Words per minute");
+        }
+    } = true;
 
     public int Speed
     {

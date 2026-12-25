@@ -188,6 +188,38 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public void AdaptiveSpeedIsLabeledAsAnAverageAndThe750WpmLimitPersists()
+    {
+        var store = new MemorySettings();
+        using (var app = new ReaderWindow(store, width: 320, mobileLayout: true))
+        {
+            Assert.Equal("200 WPM average", app.Get<TextBlock>("HeaderSpeedText").Text);
+            app.Tap("SettingsButton");
+            Assert.Equal("WPM average", app.Get<TextBlock>("SpeedUnit").Text);
+            app.Tap("TimingSwitch");
+            Assert.Equal("WPM", app.Get<TextBlock>("SpeedUnit").Text);
+            app.Tap("TimingSwitch");
+            var slider = app.Get<Slider>("SpeedSlider");
+            Assert.Equal(750, slider.Maximum);
+            slider.Value = 740;
+            app.Tap("SaveButton");
+            app.Tap("SampleButton");
+            app.Tap("Faster");
+            Assert.Equal("750", app.Get<TextBlock>("ValueText").Text);
+            Assert.Equal("WPM average", app.Get<TextBlock>("SpeedUnit").Text);
+            Assert.False(app.Get<Button>("Faster").IsEnabled);
+        }
+        using var next = new ReaderWindow(store, width: 320, mobileLayout: true);
+        Assert.Equal("750 WPM average", next.Get<TextBlock>("HeaderSpeedText").Text);
+        next.Tap("SettingsButton");
+        next.Tap("TimingSwitch");
+        next.Tap("SaveButton");
+        Assert.Equal("750 WPM", next.Get<TextBlock>("HeaderSpeedText").Text);
+        next.Tap("SampleButton");
+        Assert.Equal("WPM", next.Get<TextBlock>("SpeedUnit").Text);
+    }
+
+    [AvaloniaFact]
     public void ToggleAndSpeedSurviveRestartAndKeyRepeatDoesNotToggleTwice()
     {
         var settings = new MemorySettings();

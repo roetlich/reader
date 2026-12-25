@@ -22,6 +22,7 @@ public partial class SettingsView : UserControl
         DarkSwitch.IsCheckedChanged += (_, _) => UpdatePreview();
         SpacingSwitch.IsCheckedChanged += (_, _) => UpdatePreview();
         HighlightSwitch.IsCheckedChanged += (_, _) => UpdatePreview();
+        TimingSwitch.IsCheckedChanged += (_, _) => DefaultSpeed.Adaptive = TimingSwitch.IsChecked == true;
     }
 
     public void Configure(bool mobileLayout)
@@ -66,6 +67,7 @@ public partial class SettingsView : UserControl
     {
         SelectTab(false);
         DefaultSpeed.Speed = settings.WordsPerMinute;
+        DefaultSpeed.Adaptive = settings.AdaptiveTiming;
         HoldSwitch.IsChecked = settings.HoldToRead;
         TimingSwitch.IsChecked = settings.AdaptiveTiming;
         HighlightSwitch.IsChecked = settings.HighlightFocus;

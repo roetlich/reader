@@ -57,6 +57,7 @@ public partial class ReaderView : UserControl
         var speedOnly = _settings with { WordsPerMinute = settings.WordsPerMinute } == settings;
         _settings = settings;
         Speed.Speed = settings.WordsPerMinute;
+        Speed.Adaptive = settings.AdaptiveTiming;
         if (speedOnly) return;
         CurrentWord.Typography = new(settings);
         Resize();
