@@ -21,7 +21,12 @@ internal static partial class Program
             WebBase = new Uri(PageBase())
         })
             .WithInterFont()
-            .StartBrowserAppAsync("out");
+            .StartBrowserAppAsync("out", new BrowserPlatformOptions
+            {
+                // A plain file input also works when the browser exposes the file
+                // system picker API but disallows opening it in this context.
+                PreferFileDialogPolyfill = true
+            });
     }
 
     [JSImport("globalThis.pace.onBackground")]

@@ -39,4 +39,28 @@ globalThis.pace = {
 };
 
 const runtime = await dotnet.create();
-await runtime.runMain(runtime.getConfig().mainAssemblyName, []);
+
+// Avalonia 12.2 divides the canvas backing size by devicePixelRatio, but pointer
+// coordinates are CSS pixels. When the browser reports a different pixel ratio
+// for the canvas, use Avalonia's CSS-size fallback (AvaloniaUI/Avalonia#19410).
+function canvasSize(entry) {
+    const pixels = entry.devicePixelContentBoxSize?.[0];
+    if (!pixels || !entry.target.matches('#out > canvas.avalonia-canvas')) return entry;
+    const { width, height } = entry.contentRect;
+    if (Math.abs(pixels.inlineSize - width * devicePixelRatio) <= 1 &&
+        Math.abs(pixels.blockSize - height * devicePixelRatio) <= 1) return entry;
+    return { target: entry.target, contentRect: entry.contentRect };
+}
+
+// Only the observers constructed while the app starts need this correction.
+const Resize = globalThis.ResizeObserver;
+globalThis.ResizeObserver = class extends Resize {
+    constructor(callback) {
+        super((entries, observer) => callback(entries.map(canvasSize), observer));
+    }
+};
+try {
+    await runtime.runMain(runtime.getConfig().mainAssemblyName, []);
+} finally {
+    globalThis.ResizeObserver = Resize;
+}

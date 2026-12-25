@@ -34,32 +34,41 @@ await using var browser = await playwright.Chromium.LaunchAsync(new()
     ExecutablePath = Environment.GetEnvironmentVariable("CHROMIUM_PATH"),
     Args = ["--disable-webgl"] // deterministic software canvas, including machines with no GPU
 });
-var page = await browser.NewPageAsync(new()
-{
-    ViewportSize = new() { Width = 1000, Height = 720 },
-    Permissions = ["clipboard-read", "clipboard-write"]
-});
 var errors = new List<string>();
-page.PageError += (_, error) => errors.Add(error);
-page.Response += (_, response) => { if (response.Status >= 400) Console.Error.WriteLine($"{response.Status} {response.Url}"); };
-page.Console += (_, message) =>
+async Task<IPage> OpenReader(bool phone)
 {
-    if (message.Type == "error" && !message.Text.Contains("render target") && !message.Text.Contains("ERR_FAILED"))
-        Console.Error.WriteLine(message.Text);
-};
-await page.RouteAsync("https://freedictionaryapi.com/**", route => route.AbortAsync());
-await page.AddInitScriptAsync("""
-    // Use the file-input fallback supported by mobile browsers. Avalonia renders into a single canvas.
-    delete window.showOpenFilePicker;
-    window.isTeal = (x, y) => {
-        const ctx = document.querySelector('canvas')?.getContext('2d', {willReadFrequently:true});
-        if (!ctx) return false;
-        const [r,g,b] = ctx.getImageData(x, y, 1, 1).data;
-        return g-r > 55 && g > b && r < 50;
+    var page = await browser.NewPageAsync(new()
+    {
+        ViewportSize = phone ? new() { Width = 390, Height = 844 } : new() { Width = 1000, Height = 720 },
+        IsMobile = phone,
+        HasTouch = phone,
+        DeviceScaleFactor = phone ? 2.625f : 1.25f,
+        Permissions = phone ? [] : ["clipboard-read", "clipboard-write"]
+    });
+    page.PageError += (_, error) => errors.Add(error);
+    page.Response += (_, response) => { if (response.Status >= 400) Console.Error.WriteLine($"{response.Status} {response.Url}"); };
+    page.Console += (_, message) =>
+    {
+        if (message.Type == "error" && !message.Text.Contains("render target") && !message.Text.Contains("ERR_FAILED"))
+            Console.Error.WriteLine(message.Text);
     };
-    """);
-var response = await page.GotoAsync(siteUrl);
-if (response is not { Ok: true }) throw new InvalidOperationException("Could not load the published site.");
+    await page.RouteAsync("https://freedictionaryapi.com/**", route => route.AbortAsync());
+    await page.AddInitScriptAsync("""
+        // Probe rendered pixels at the same CSS coordinates used for clicks and taps.
+        window.isTeal = (x, y) => {
+            const canvas = document.querySelector('canvas.avalonia-canvas');
+            if (!canvas || Math.abs(canvas.width - innerWidth * devicePixelRatio) > 1) return false;
+            const ctx = canvas.getContext('2d', {willReadFrequently:true});
+            const [r,g,b] = ctx.getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1).data;
+            return g-r > 55 && g > b && r < 50;
+        };
+        """);
+    var response = await page.GotoAsync(siteUrl);
+    if (response is not { Ok: true }) throw new InvalidOperationException("Could not load the published site.");
+    return page;
+}
+
+var page = await OpenReader(phone: false);
 await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
 var dialog = await page.RunAndWaitForFileChooserAsync(() => page.Mouse.ClickAsync(400, 505));
 await dialog.SetFilesAsync(new FilePayload
@@ -121,6 +130,15 @@ await ReadLink("https://github.com/example/project/blob/main/README.md", "https:
 await ReadLink("https://github.com/example/project/issues/1", "https://api.github.com/repos/example/project/issues/1",
     """{"title":"Birds fly above the trees.","body":"**River** water runs through the valley.","comments":0}""",
     "application/json", "birds");
+
+var phone = await OpenReader(phone: true);
+await phone.WaitForFunctionAsync("() => window.isTeal(45, 565)");
+await phone.Touchscreen.TapAsync(285, 634); // Try a sample
+await phone.WaitForFunctionAsync("() => window.isTeal(122, 780)");
+await phone.Touchscreen.TapAsync(348, 784); // Next sentence
+await phone.WaitForFunctionAsync("() => window.isTeal(50, 67)");
+await phone.Touchscreen.TapAsync(38, 34); // Back
+await phone.WaitForFunctionAsync("() => window.isTeal(45, 565)");
 if (errors.Count > 0) throw new InvalidOperationException(string.Join('\n', errors));
-Console.WriteLine("WebAssembly smoke test passed: file, playback, navigation, offline lookup, settings, Wikipedia, Stanford and GitHub.");
+Console.WriteLine("WebAssembly smoke test passed: high-DPI mouse and touch, file, playback, navigation, offline lookup, settings and link import.");
 return 0;
