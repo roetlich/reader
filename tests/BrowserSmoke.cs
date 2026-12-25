@@ -18,8 +18,15 @@ builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0))
 await using var host = builder.Build();
 var contentTypes = new FileExtensionContentTypeProvider();
 contentTypes.Mappings[".dat"] = "application/octet-stream"; // .NET ICU globalization data
-host.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
+// A project Pages site is mounted under /reader/. Serving nothing at / catches
+// absolute URLs that work on localhost but break the deployed app.
+host.Map("/reader", site =>
+{
+    site.UseDefaultFiles();
+    site.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
+});
 await host.StartAsync();
+var siteUrl = host.Urls.Single() + "/reader/";
 
 using var playwright = await Playwright.CreateAsync();
 await using var browser = await playwright.Chromium.LaunchAsync(new()
@@ -51,7 +58,7 @@ await page.AddInitScriptAsync("""
         return g-r > 55 && g > b && r < 50;
     };
     """);
-var response = await page.GotoAsync(host.Urls.Single() + "/index.html");
+var response = await page.GotoAsync(siteUrl);
 if (response is not { Ok: true }) throw new InvalidOperationException("Could not load the published site.");
 await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
 var dialog = await page.RunAndWaitForFileChooserAsync(() => page.Mouse.ClickAsync(400, 505));
@@ -107,7 +114,7 @@ async Task ReadLink(string url, string endpoint, string content, string type, st
 await ReadLink("https://en.wikipedia.org/wiki/River", "https://en.wikipedia.org/w/rest.php/v1/page/River/html",
     "<body class='mw-parser-output'><div class='hatnote'>Not here</div><p>River water runs through the valley.</p>",
     "text/html", "river");
-await ReadLink("https://plato.stanford.edu/entries/birds/", host.Urls.Single() + "/api/stanford/birds",
+await ReadLink("https://plato.stanford.edu/entries/birds/", siteUrl + "api/stanford/birds",
     "<nav>Skip</nav><div id='main-text'><p>Birds fly above the trees.</p></div>", "text/plain", "birds");
 await ReadLink("https://github.com/example/project/blob/main/README.md", "https://raw.githubusercontent.com/example/project/main/README.md",
     "> A quoted message.\n\n**River** water runs through the [valley](next.md).", "text/plain", "river");

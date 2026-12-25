@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  linux:
+    name: Linux, Android and WebAssembly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          check-latest: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android and WebAssembly workloads
+        run: make workloads
+      - name: Build the solution and run all tests
+        run: make check CONFIG=Release
+      - name: Publish Linux desktop
+        run: |
+          make publish-linux
+          tar -C artifacts -czf artifacts/pace-linux-x64.tar.gz linux-x64
+      - name: Publish and test the static site in Chromium
+        run: make browser-install browser-e2e
+      - name: Upload Linux desktop
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: artifacts/pace-linux-x64.tar.gz
+          archive: false
+          if-no-files-found: error
+      - name: Upload Android test build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: src/Pace.Android/bin/Release/net11.0-android/app.pace.reader-Signed.apk
+          archive: false
+          if-no-files-found: error
+      - name: Upload static site for Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: artifacts/web/wwwroot
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          check-latest: false
+      - name: Run tests
+        run: dotnet test tests/Pace.Tests -c Release
+      - name: Publish Windows desktop
+        run: dotnet publish src/Pace.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/win-x64
+      - name: Upload Windows desktop
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pace-win-x64
+          path: artifacts/win-x64/
+          if-no-files-found: error
+
+  pages:
+    name: Deploy GitHub Pages
+    if: github.ref == 'refs/heads/main'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
