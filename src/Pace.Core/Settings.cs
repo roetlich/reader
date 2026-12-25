@@ -20,15 +20,17 @@ public sealed record ReaderSettings(
     bool WideSpacing = false,
     bool DarkTheme = false)
 {
-    public const int MinSpeed = 80;
+    public const int MinSpeed = 75;
     public const int MaxSpeed = 750;
+    public const int SpeedStep = 25;
     public const int MinScale = 80;
     public const int MaxScale = 150;
     public const int MaxDesktopWordScale = 300;
 
     public ReaderSettings Validated() => this with
     {
-        WordsPerMinute = Math.Clamp(WordsPerMinute, MinSpeed, MaxSpeed),
+        // Bring older 10-WPM settings onto the same grid as the slider and buttons.
+        WordsPerMinute = (Math.Clamp(WordsPerMinute, MinSpeed, MaxSpeed) + SpeedStep / 2) / SpeedStep * SpeedStep,
         LandscapeControls = Enum.IsDefined(LandscapeControls) ? LandscapeControls : ControlSide.Right,
         Font = Enum.IsDefined(Font) ? Font : ReaderFont.Inter,
         WordScale = Math.Clamp(WordScale, MinScale, MaxDesktopWordScale),

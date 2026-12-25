@@ -21,7 +21,7 @@ Choose **Try a sample**, **Open link**, **Open file** or **Paste text**. You can
 | Play or **Space** | Hold to read. Release to pause on the current word. Turn off **Hold to read** to toggle instead. At the end, play again to restart. |
 | Previous or **←** | Restart this sentence or source line. From its first word, go back one sentence or line. |
 | Next or **→** | Pause at the start of the next sentence or source line. |
-| Speed slider or **− / +** | Set 80–750 WPM in steps of 10. On mobile in landscape the controls sit on the chosen side. Desktop playback controls stay at the bottom. |
+| Speed slider or **− / +** | Set 75–750 WPM in steps of 25. On mobile in landscape the controls sit on the chosen side. Desktop playback controls stay at the bottom. |
 | Tap or hover | Look up the main word or a word in the paused excerpt. Tapping the playing word pauses first. The card shows progress while the definition loads. Close it or resume reading to cancel. |
 | **Ctrl+O**, **Ctrl+L**, **Ctrl+V** | Open a file, open a link, or preview the clipboard. Some browser shortcuts are reserved by the browser. |
 | **Enter** in a link field, **Ctrl+Enter** in the text editor, **Esc** | Open the link, accept pasted text, or dismiss a dialog / close the document. |

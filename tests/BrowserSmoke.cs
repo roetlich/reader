@@ -95,11 +95,11 @@ await CheckWord("water");
 await page.Keyboard.PressAsync("ArrowRight");
 await page.WaitForFunctionAsync("() => window.isTeal(575, 81)");
 await CheckWord("birds");
-await page.Mouse.ClickAsync(658, 596); // +10 WPM
-await page.WaitForFunctionAsync("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute === 210");
+await page.Mouse.ClickAsync(658, 596); // +25 WPM
+await page.WaitForFunctionAsync("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute === 225");
 await page.ReloadAsync();
 await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
-if (!await page.EvaluateAsync<bool>("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute === 210"))
+if (!await page.EvaluateAsync<bool>("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute === 225"))
     throw new InvalidOperationException("Speed was lost after a reload.");
 
 async Task ReadLink(string url, string endpoint, string content, string type, string word)

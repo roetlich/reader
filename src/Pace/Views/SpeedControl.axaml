@@ -12,8 +12,7 @@
         <Path Classes="icon" Data="M5 12 H19" />
       </Button>
       <Slider Grid.Column="1" x:Name="SpeedSlider" AutomationProperties.Name="Average words per minute"
-              SmallChange="10" LargeChange="50" TickFrequency="10" IsSnapToTickEnabled="True"
-              VerticalAlignment="Center" />
+              IsSnapToTickEnabled="True" VerticalAlignment="Center" />
       <Button Grid.Column="2" x:Name="Faster" Classes="plain round" AutomationProperties.Name="Read faster" Click="Increase">
         <Path Classes="icon" Data="M5 12 H19 M12 5 V19" />
       </Button>

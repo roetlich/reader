@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Pace.Core;
 
@@ -7,6 +8,7 @@ namespace Pace.Views;
 
 public partial class SpeedControl : UserControl
 {
+    private IPointer? _drag;
     public event Action<int>? SpeedChanged;
 
     public bool Adaptive
@@ -32,12 +34,28 @@ public partial class SpeedControl : UserControl
         InitializeComponent();
         SpeedSlider.Maximum = ReaderSettings.MaxSpeed;
         SpeedSlider.Minimum = ReaderSettings.MinSpeed;
+        SpeedSlider.SmallChange = SpeedSlider.LargeChange = SpeedSlider.TickFrequency = ReaderSettings.SpeedStep;
+        // Preview every tick, but persist one value per drag. The slider's thumb
+        // or track can capture the pointer and handle the release itself.
+        SpeedSlider.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(SpeedSlider).Properties.IsLeftButtonPressed) _drag = e.Pointer;
+        }, RoutingStrategies.Tunnel);
+        SpeedSlider.AddHandler(PointerReleasedEvent, (_, e) => EndDrag(e.Pointer), RoutingStrategies.Tunnel);
+        SpeedSlider.PointerCaptureLost += (_, e) => EndDrag(e.Pointer);
         SpeedSlider.ValueChanged += (_, _) =>
         {
             ShowSpeed();
-            SpeedChanged?.Invoke(Speed);
+            if (_drag is null) SpeedChanged?.Invoke(Speed);
         };
         ShowSpeed();
+    }
+
+    private void EndDrag(IPointer pointer)
+    {
+        if (_drag != pointer) return;
+        _drag = null;
+        SpeedChanged?.Invoke(Speed);
     }
 
     private void ShowSpeed()
@@ -47,6 +65,6 @@ public partial class SpeedControl : UserControl
         Faster.IsEnabled = Speed < SpeedSlider.Maximum;
     }
 
-    private void Decrease(object? sender, RoutedEventArgs e) => Speed -= 10;
-    private void Increase(object? sender, RoutedEventArgs e) => Speed += 10;
+    private void Decrease(object? sender, RoutedEventArgs e) => Speed -= ReaderSettings.SpeedStep;
+    private void Increase(object? sender, RoutedEventArgs e) => Speed += ReaderSettings.SpeedStep;
 }

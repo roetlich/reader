@@ -167,9 +167,9 @@ public sealed class UnitTests
     }
 
     [Theory]
-    [InlineData(80)]
+    [InlineData(75)]
     [InlineData(200)]
-    [InlineData(430)]
+    [InlineData(425)]
     [InlineData(750)]
     public void AdaptiveAverageIncludesPausesAcrossProseCodeAndPartialWindows(int speed)
     {
@@ -208,9 +208,9 @@ public sealed class UnitTests
     [Fact]
     public void AStrongBoundaryReplacesRatherThanStacksWithAWeakOne()
     {
-        var slow = new ReaderSettings(WordsPerMinute: 80);
+        var slow = new ReaderSettings(WordsPerMinute: 75);
         var fast = new ReaderSettings(WordsPerMinute: 400);
-        Assert.Equal(870, Pacing.Duration("end,", TokenKind.Text, true, slow).TotalMilliseconds);
+        Assert.Equal(920, Pacing.Duration("end,", TokenKind.Text, true, slow).TotalMilliseconds);
         Assert.Equal(200, Pacing.Duration("end,", TokenKind.Text, true, fast).TotalMilliseconds);
         Assert.Equal(170, Pacing.Duration("end,", TokenKind.Text, false, fast).TotalMilliseconds);
     }

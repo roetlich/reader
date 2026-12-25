@@ -201,7 +201,12 @@ public sealed class ReaderEndToEndTests
             app.Tap("TimingSwitch");
             var slider = app.Get<Slider>("SpeedSlider");
             Assert.Equal(750, slider.Maximum);
-            slider.Value = 740;
+            Assert.True(slider.Focus());
+            app.Window.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None);
+            app.Window.KeyReleaseQwerty(PhysicalKey.End, RawInputModifiers.None);
+            app.Window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+            app.Window.KeyReleaseQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+            Assert.Equal(725, slider.Value);
             app.Tap("SaveButton");
             app.Tap("SampleButton");
             app.Tap("Faster");
@@ -220,6 +225,30 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public void DraggingTheSpeedSliderPreviewsTicksAndSavesOnlyTheFinalValue()
+    {
+        var store = new MemorySettings();
+        using var app = new ReaderWindow(store, mobileLayout: true);
+        app.Tap("SampleButton");
+        var center = app.Center("SpeedSlider");
+        var slider = app.Get<Slider>("SpeedSlider");
+        var original = store.Writes;
+        using var finger = app.Window.TouchBegin(center);
+        Assert.Equal(0, slider.Value % 25);
+        Assert.InRange(slider.Value, 400, 425);
+        var end = center.WithX(center.X - slider.Bounds.Width / 2);
+        app.Window.TouchMove(finger, end);
+        Assert.Equal("75", app.Get<TextBlock>("ValueText").Text);
+        Assert.Equal(original, store.Writes);
+        app.Window.TouchEnd(finger, end);
+        Assert.Equal(original + 1, store.Writes);
+        Assert.Equal(75, store.Load().WordsPerMinute);
+        Assert.False(app.Get<Button>("Slower").IsEnabled);
+        app.Tap("Faster");
+        Assert.Equal(100, store.Load().WordsPerMinute);
+    }
+
+    [AvaloniaFact]
     public void ToggleAndSpeedSurviveRestartAndKeyRepeatDoesNotToggleTwice()
     {
         var settings = new MemorySettings();
@@ -235,7 +264,7 @@ public sealed class ReaderEndToEndTests
         }
         using var reopened = new ReaderWindow(settings);
         reopened.Tap("SampleButton");
-        Assert.Equal(210, reopened.Get<Slider>("SpeedSlider").Value);
+        Assert.Equal(225, reopened.Get<Slider>("SpeedSlider").Value);
         reopened.Window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
         reopened.Window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
         reopened.Window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
@@ -658,8 +687,13 @@ public sealed class ReaderEndToEndTests
     private sealed class MemorySettings : SettingsStore
     {
         private string? _json;
+        public int Writes { get; private set; }
         protected override string? Read() => _json;
-        protected override void Write(string json) => _json = json;
+        protected override void Write(string json)
+        {
+            Writes++;
+            _json = json;
+        }
     }
 
     private sealed class ReaderWindow : IDisposable

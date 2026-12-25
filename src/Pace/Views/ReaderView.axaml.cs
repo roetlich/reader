@@ -234,7 +234,9 @@ public partial class ReaderView : UserControl
     {
         if (_session is not { Playing: true }) return;
         // A fresh one-shot dwell for each rendered word. No catch-up or advancement on elapsed time alone.
-        _clock.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(_session.Delay(_settings).TotalMilliseconds));
+        var speed = Speed.Speed;
+        var timing = speed == _settings.WordsPerMinute ? _settings : _settings with { WordsPerMinute = speed };
+        _clock.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(_session.Delay(timing).TotalMilliseconds));
         _clock.Start();
     }
 

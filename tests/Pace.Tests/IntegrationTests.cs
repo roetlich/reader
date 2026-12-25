@@ -18,8 +18,10 @@ public sealed class IntegrationTests
             Assert.True(store.Load().HoldToRead);
             Assert.Contains("\"holdToRead\": true", File.ReadAllText(file));
             File.WriteAllText(file, "{\n // slower study\n \"wordsPerMinute\": 1, \"landscapeControls\": \"left\", }");
-            var expected = new ReaderSettings(WordsPerMinute: 80, LandscapeControls: ControlSide.Left);
+            var expected = new ReaderSettings(WordsPerMinute: 75, LandscapeControls: ControlSide.Left);
             Assert.Equal(expected, store.Load());
+            File.WriteAllText(file, """{"wordsPerMinute":240}""");
+            Assert.Equal(250, store.Load().WordsPerMinute);
             var next = expected with { HoldToRead = false, MotionCues = true, Font = ReaderFont.OpenDyslexic, WordScale = 130 };
             Assert.True(store.Save(next));
             Assert.Equal(next, new FileSettingsStore(root.FullName).Load());

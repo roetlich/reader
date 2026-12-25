@@ -10,7 +10,7 @@ The [clock rules](src/Pace.Core/Pacing.cs) use one automatic schedule, with an o
 
 | Decision | At 200 WPM | Basis and limits |
 | --- | ---: | --- |
-| Default 200, slider 80–750 in steps of 10 | 300 ms | Ricciardi et al. (2020) found an inference cost at 268 delivered WPM, not a significant difference at 195. Gannon et al. tested 219. The upper range is for optional skimming; 750 WPM is a product limit, not a research recommendation. |
+| Default 200, slider 75–750 in steps of 25 | 300 ms | Ricciardi et al. (2020) found an inference cost at 268 delivered WPM, not a significant difference at 195. Gannon et al. tested 219. The upper range is for optional skimming; 750 WPM is a product limit, not a research recommendation. |
 | +2% of B per letter or digit beyond six, capped at +15% | `philosophy` 324 ms | +6 ms per extra letter lies between MECO's first-fixation and gaze slopes. The cap limits unevenness. Length isn't equivalent to difficulty. |
 | Small list of bare, short, very common words, ×0.94 away from a boundary | `the` 282 ms, `not` 300 ms | The 18 ms discount is comparable in scale to Rayner et al.'s predictability contrast, **not** a measured article benefit. No skipping, blanket stop-word rule, corpus frequency score or negation discount. |
 | Comma, colon, semicolon or em dash: +10% of B, clamped to 20–35 ms | `river,` 330 ms | Warren and Angele report local differences around 30 ms. Punctuation is a simple proxy, not a clause parser. |
