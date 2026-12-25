@@ -43,7 +43,7 @@ async Task<IPage> OpenReader(bool phone)
         IsMobile = phone,
         HasTouch = phone,
         DeviceScaleFactor = phone ? 2.625f : 1.25f,
-        Permissions = phone ? [] : ["clipboard-read", "clipboard-write"]
+        Permissions = phone ? ["accelerometer", "gyroscope"] : ["clipboard-read", "clipboard-write"]
     });
     page.PageError += (_, error) => errors.Add(error);
     page.Response += (_, response) => { if (response.Status >= 400) Console.Error.WriteLine($"{response.Status} {response.Url}"); };
@@ -153,10 +153,17 @@ await phone.EvaluateAsync("""
             for (let i = 1; i < pixels.length; i += 4) if (pixels[i] < 210) return true;
             return false;
         };
-        window.dispatchEvent(new DeviceMotionEvent('devicemotion', {acceleration:{x:1.2, y:0, z:0}}));
     }
     """);
-await phone.WaitForFunctionAsync("() => window.hasCue()");
+// Even pre-granted DeviceMotionEvent.requestPermission() resolves asynchronously
+// in newer Chromium. Send readings like a sensor until the first cue is painted.
+await phone.WaitForFunctionAsync("""
+    () => {
+        if (window.hasCue()) return true;
+        window.dispatchEvent(new DeviceMotionEvent('devicemotion', {acceleration:{x:1.2, y:0, z:0}}));
+        return false;
+    }
+    """);
 await phone.Keyboard.UpAsync("Space");
 await phone.WaitForFunctionAsync("() => !window.hasCue()");
 await phone.Touchscreen.TapAsync(38, 34); // Back
