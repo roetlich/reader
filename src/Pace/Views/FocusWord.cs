@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Rendering.Composition;
@@ -12,7 +13,11 @@ namespace Pace.Views;
 
 public sealed class FocusWord : Control
 {
-    private readonly record struct ShapedWord(TextLayout Layout, Point Pivot, Rect Ink);
+    private readonly record struct ShapedWord(TextLayout Layout, Point Anchor, Rect Ink);
+    private const double GuideInset = 11;
+    private const double MinGuideHeight = 2 * GuideInset + 2;
+    private const double AscentFraction = 0.75;
+
     // Keep ligatures such as 'fi' from absorbing the independently highlighted letter.
     private static readonly FontFeatureCollection Features = [new() { Tag = "liga", Value = 0 }, new() { Tag = "clig", Value = 0 }];
 
@@ -21,6 +26,8 @@ public sealed class FocusWord : Control
     private readonly Dictionary<(string, TokenKind), ShapedWord> _cache = [];
     private readonly Queue<(string, TokenKind)> _order = [];
     private double _fontSize;
+    private double? _parentBaseline;
+    private Rect _lineBox; // Reference ink range relative to the font baseline.
     private TokenKind _kind;
     private int _revision;
     private Action? _afterFrame;
@@ -49,6 +56,38 @@ public sealed class FocusWord : Control
             InvalidateVisual();
         }
     } = new(new ReaderSettings());
+
+    private Typeface Face => new(Typography.Family,
+        weight: Typography.Font == ReaderFont.Inter ? FontWeight.Medium : FontWeight.Normal);
+    private double FontSize => BaseFontSize * Typography.Scale / 100;
+    private static double Baseline(double height) => GuideInset + (height - 2 * GuideInset) * AscentFraction;
+
+    // Set the guide height and return its top in parent coordinates. The font's
+    // ascent at maximum zoom determines headroom for the entire zoom range.
+    internal double FitGuides(double top, double bottom, double maxZoom, double preferredBaseline)
+    {
+        bottom = Math.Max(top + MinGuideHeight, bottom);
+        var metrics = Face.GlyphTypeface.Metrics;
+        var ascent = -metrics.Ascent * (BaseFontSize * maxZoom / 100) / metrics.DesignEmHeight;
+        // Leave two pixels for outline overshoot and layout rounding.
+        var baseline = Math.Max(preferredBaseline, top + GuideInset + Math.Ceiling(ascent) + 2);
+        baseline = Math.Min(baseline, top + Baseline(bottom - top));
+
+        // Snap once in parent coordinates. A half-pixel baseline can be rasterized
+        // differently for an unscaled glyph and one drawn with a fit transform.
+        var density = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        baseline = LayoutHelper.RoundLayoutValue(baseline, density);
+
+        // The guides can grow independently above and below the baseline. Never
+        // use this word's ink to size them or to move the surrounding controls.
+        var lineHeight = 1.8 * FontSize;
+        var start = Math.Max(top, baseline - GuideInset - lineHeight * AscentFraction);
+        var end = Math.Min(bottom, baseline + GuideInset + lineHeight * (1 - AscentFraction));
+        Height = end - start;
+        _parentBaseline = baseline;
+        InvalidateVisual();
+        return start;
+    }
 
     public void Show(string word, TokenKind kind = TokenKind.Text, Action? afterFrame = null)
     {
@@ -82,7 +121,7 @@ public sealed class FocusWord : Control
 
     private ShapedWord Shape()
     {
-        var size = BaseFontSize * Typography.Scale / 100;
+        var size = FontSize;
         if (size != _fontSize)
         {
             ClearLayouts();
@@ -91,10 +130,11 @@ public sealed class FocusWord : Control
         var key = (Word, _kind);
         if (_cache.TryGetValue(key, out var shaped)) return shaped;
         var (start, length) = Pacing.Focus(Word).GetOffsetAndLength(Word.Length);
-        var face = new Typeface(Typography.Family,
-            weight: Typography.Font == ReaderFont.Inter ? FontWeight.Medium : FontWeight.Normal);
+        var face = Face;
         var colors = Typography.Colors;
-        var layout = new TextLayout(Word, face, size, colors.For(_kind), letterSpacing: Typography.Tracking(size),
+        var tracking = Typography.Tracking(size);
+        if (_cache.Count == 0) _lineBox = MeasureLineBox(face, size, tracking);
+        var layout = new TextLayout(Word, face, size, colors.For(_kind), letterSpacing: tracking,
             fontFeatures: Features, textStyleOverrides: Typography.Highlight
                 ? [new(start, length, new GenericTextRunProperties(face, size, foregroundBrush: colors.Accent, fontFeatures: Features))]
                 : null);
@@ -104,6 +144,16 @@ public sealed class FocusWord : Control
         _order.Enqueue(key);
         _cache.Add(key, shaped);
         return shaped;
+    }
+
+    private static Rect MeasureLineBox(Typeface face, double size, double tracking)
+    {
+        // Reserve the same size for short words even in a tight viewport. A capital,
+        // dotted i, ascender and descender define the normal vertical range.
+        using var sample = new TextLayout("Hinge", face, size, Brushes.Black, letterSpacing: tracking, fontFeatures: Features);
+        var line = sample.TextLines[0];
+        var bottom = line.Height + line.OverhangAfter - line.Baseline;
+        return new(0, bottom - line.Extent, line.Width, line.Extent);
     }
 
     private static ShapedWord MeasureInk(TextLayout layout, int start, IBrush accent)
@@ -128,8 +178,8 @@ public sealed class FocusWord : Control
             ink = ink.Union(bounds.Translate(offset));
             x += shaped.Size.Width;
         }
-        var pivot = focus.Width > 0 ? focus.Center : layout.HitTestTextPosition(start).Center;
-        return new(layout, pivot, ink);
+        var focusX = focus.Width > 0 ? focus.Center.X : layout.HitTestTextPosition(start).Center.X;
+        return new(layout, new(focusX, line.Baseline), ink);
     }
 
     // At high zoom the conservative bounds can include empty space around curve control points.
@@ -155,7 +205,7 @@ public sealed class FocusWord : Control
 
     public override void Render(DrawingContext context)
     {
-        if (Word.Length == 0 || Bounds.Width < 8 || Bounds.Height < 24) return;
+        if (Word.Length == 0 || Bounds.Width < 8 || Bounds.Height < MinGuideHeight) return;
         var area = new Rect(Bounds.Size);
         var center = area.Center;
         var colors = Typography.Colors;
@@ -165,17 +215,23 @@ public sealed class FocusWord : Control
         context.DrawLine(colors.Mark, new(center.X, 1), new(center.X, 9));
         context.DrawLine(colors.Mark, new(center.X, area.Height - 1), new(center.X, area.Height - 9));
 
-        // Pin the actual shaped glyph, including variable-width faces and combining marks.
-        var (layout, pivot, ink) = Shape();
-        var radiusX = Math.Max(pivot.X - ink.Left, ink.Right - pivot.X);
-        var radiusY = Math.Max(pivot.Y - ink.Top, ink.Bottom - pivot.Y);
-        var scale = Math.Min(1, Math.Min((center.X - 3) / Math.Max(1, radiusX), (center.Y - 11) / Math.Max(1, radiusY)));
-        var hitCenter = center + (ink.Center - pivot) * scale;
+        var (layout, anchor, ink) = Shape();
+        // Subtract the actual (pixel-rounded) guide position so scaling a long word
+        // or tall accent leaves the baseline on the same screen pixel at any DPI.
+        var baseline = _parentBaseline - Bounds.Top ?? Baseline(area.Height);
+        var target = new Point(center.X, Math.Clamp(baseline, GuideInset + 1, area.Height - GuideInset - 1));
+        var radiusX = Math.Max(_lineBox.Width / 2, Math.Max(anchor.X - ink.Left, ink.Right - anchor.X));
+        var ascent = Math.Max(-_lineBox.Top, anchor.Y - ink.Top);
+        var descent = Math.Max(_lineBox.Bottom, ink.Bottom - anchor.Y);
+        var scale = Math.Min(1, (center.X - 3) / radiusX);
+        scale = Math.Min(scale, (target.Y - GuideInset) / ascent);
+        scale = Math.Min(scale, (area.Height - GuideInset - target.Y) / descent);
+        var hitCenter = target + (ink.Center - anchor) * scale;
         var hitWidth = Math.Max(44, ink.Width * scale);
         var hitHeight = Math.Max(44, ink.Height * scale);
         WordBounds = new(hitCenter.X - hitWidth / 2, hitCenter.Y - hitHeight / 2, hitWidth, hitHeight);
         using (context.PushTransform(Matrix.CreateScale(scale, scale)))
-            layout.Draw(context, new(center.X / scale - pivot.X, center.Y / scale - pivot.Y));
+            layout.Draw(context, new(target.X / scale - anchor.X, target.Y / scale - anchor.Y));
 
         // Render() only records instructions. A marker *after* the glyphs runs when those instructions
         // are replayed, even if a slow compositor combined several invalidations or skipped a frame.

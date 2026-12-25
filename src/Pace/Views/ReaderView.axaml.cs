@@ -29,6 +29,7 @@ public partial class ReaderView : UserControl
         InitializeComponent();
         _beginDwell = BeginDwell;
         SizeChanged += (_, _) => Resize();
+        Stage.SizeChanged += (_, _) => SizeWordBox();
         Track.SizeChanged += (_, _) => ShowProgress();
         _clock.Tick += (_, _) =>
         {
@@ -72,7 +73,7 @@ public partial class ReaderView : UserControl
 
     private void Resize()
     {
-        var side = MobileLayout && Bounds is { Height: > 0 and < 445, Width: >= 530 and <= 1100 };
+        var side = MobileLayout && Bounds is { Height: > 0 and < 445, Width: >= 480 and <= 1100 };
         Grid.SetRow(ControlsPanel, side ? 0 : 1);
         Grid.SetColumn(ControlsPanel, !side ? 1 : _settings.LandscapeControls == ControlSide.Left ? 0 : 2);
         ControlsPanel.Width = side ? 216 : double.NaN;
@@ -82,28 +83,37 @@ public partial class ReaderView : UserControl
         Playback.ColumnSpacing = side || Bounds.Width < 365 ? 4 : 14;
         PlayLabel.IsVisible = !side;
         PlayButton.FontSize = Bounds.Width < 355 ? 14 : 16;
-        // Make room for zoomed desktop words without scaling the playback controls or sentence.
-        // These dimensions depend on the viewport and settings, never on the current word.
-        var baseHeight = side ? 90 : Bounds.Height < 440 ? 76 : Bounds.Width < 600 ? 112 : 144;
-        var stageHeight = Bounds.Height - (side ? 9 : 185);
-        var growth = Math.Max(1, (double)_settings.WordScale / ReaderSettings.MaxScale);
-        CurrentWord.BaseFontSize = baseHeight * 0.49;
-        CurrentWord.Height = Math.Clamp(stageHeight * 0.60, baseHeight, baseHeight * growth);
-        CurrentWord.MaxWidth = 580 * growth;
-        Stage.MaxWidth = 680 * growth;
-        Dots.MaxWidth = 750 * growth;
-        ContextArea.Margin = new(0, side || Bounds.Height < 440 ? 10 : 24, 0, 8);
+
+        // Use the full reading column, including on tablets and wide desktop windows.
+        CurrentWord.BaseFontSize = side ? 44 : Bounds.Height < 440 ? 37 : Bounds.Width < 600 ? 55 : 70;
+        var inset = Math.Clamp(16 * (2 - _settings.WordScale / 100d), 4, 16);
+        Stage.Margin = new(inset, 0);
+        ContextArea.Margin = new(16 - inset, side || Bounds.Height < 500 ? 10 : 24, 16 - inset, 8);
         ContextText.FontFamily = CurrentWord.Typography.Family;
         ContextText.FontSize = (Bounds.Width < 600 || side ? 17 : 19) * _settings.SentenceScale / 100d;
         ContextText.LineHeight = ContextText.FontSize * (_settings.WideSpacing ? 1.8 : 1.55);
         ContextText.LetterSpacing = CurrentWord.Typography.Tracking(ContextText.FontSize);
+        SizeWordBox();
+        if (_session is { Playing: false }) ShowSentence();
+    }
+
+    private void SizeWordBox()
+    {
+        // Use the actual space between progress and playback. Reserve a line of
+        // context even when hidden so that pausing cannot move the baseline.
+        var stageHeight = Stage.Bounds.Height;
+        if (stageHeight <= 0) return;
+        var bottom = stageHeight - ContextArea.Margin.Top - ContextArea.Margin.Bottom - Math.Ceiling(ContextText.LineHeight);
+        var maxZoom = MobileLayout ? ReaderSettings.MaxScale : ReaderSettings.MaxDesktopWordScale;
+        var top = CurrentWord.FitGuides(8, bottom, maxZoom, preferredBaseline: stageHeight / 2);
+        Stage.RowDefinitions[0].Height = new GridLength(top);
+
         // When the top margin is shallow, float the definition from the top rather than covering
         // the sentence (and the hovered word) at the bottom of the reading area.
-        var compact = stageHeight - CurrentWord.Height < 320;
+        var compact = top < 144;
         Grid.SetRowSpan(DefinitionCard, compact ? 3 : 1);
         DefinitionCard.VerticalAlignment = compact ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         DefinitionCard.MaxHeight = compact ? Math.Max(112, Math.Floor(stageHeight * 0.36)) : 300;
-        if (_session is { Playing: false }) ShowSentence();
     }
 
     public void SpaceDown()

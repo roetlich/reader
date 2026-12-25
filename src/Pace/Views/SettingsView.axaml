@@ -71,7 +71,9 @@
         <StackPanel x:Name="AppearancePanel" IsVisible="False" Spacing="14" Margin="0,0,0,2">
           <Border x:Name="PreviewPaper" CornerRadius="12" Padding="12,10">
             <StackPanel Spacing="8">
-              <views:FocusWord x:Name="Preview" Height="76" />
+              <Grid x:Name="PreviewSlot">
+                <views:FocusWord x:Name="Preview" VerticalAlignment="Top" />
+              </Grid>
               <TextBlock x:Name="SentencePreview" Text="Follow the river." TextAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
           </Border>

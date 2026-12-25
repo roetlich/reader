@@ -6,9 +6,9 @@
       <Border x:Name="Progress" Background="{DynamicResource Teal}" HorizontalAlignment="Left" CornerRadius="2" />
     </Border>
     <Grid x:Name="Layout" Grid.Row="1" ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto">
-      <views:MotionDots x:Name="Dots" Grid.Column="1" MaxWidth="750" IsHitTestVisible="False" />
-      <Grid x:Name="Stage" Grid.Column="1" RowDefinitions="*,Auto,1.25*" MaxWidth="680" Margin="16,0">
-        <views:FocusWord x:Name="CurrentWord" Grid.Row="1" Height="124" MaxWidth="580"
+      <views:MotionDots x:Name="Dots" Grid.Column="1" IsHitTestVisible="False" />
+      <Grid x:Name="Stage" Grid.Column="1" RowDefinitions="0,Auto,*" Margin="16,0">
+        <views:FocusWord x:Name="CurrentWord" Grid.Row="1"
                          Tapped="WordTapped" PointerMoved="WordHovered" PointerExited="WordExited" />
         <ScrollViewer Grid.Row="2" x:Name="ContextArea" Margin="0,24,0,8" MaxWidth="580"
                       VerticalAlignment="Top" HorizontalScrollBarVisibility="Disabled">

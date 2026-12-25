@@ -43,7 +43,7 @@ Extraction is best effort. Pages that require sign-in or JavaScript, unsupported
 
 ## Settings and privacy
 
-Use the top-right gear. **Appearance → Word size** ranges from 80–300% on desktop and 80–150% on mobile. Words shrink as needed to fit around the fixed focus point. The paused sentence has a separate 80–150% slider. Preview Inter, Lexend or OpenDyslexic, wider spacing, the focus letter and the dark theme. **Reading** controls playback, timing, dictionary access and motion cues. The left/right landscape setting appears only on mobile. Settings are stored as JSON:
+Use the top-right gear. **Appearance → Word size** ranges from 80–300% on desktop and 80–150% on mobile. The guides expand with zoom to use the available space. The focus letter stays aligned horizontally, and the baseline stays fixed when you change zoom or a long word shrinks to fit. The paused sentence has a separate 80–150% slider. Preview Inter, Lexend or OpenDyslexic, wider spacing, the focus letter and the dark theme. **Reading** controls playback, timing, dictionary access and motion cues. The left/right landscape setting appears only on mobile. Settings are stored as JSON:
 
 - **Linux:** `$XDG_CONFIG_HOME/pace/settings.json`, normally `~/.config/pace/settings.json`. The first run creates it. Edit between launches. Comments and trailing commas are accepted; invalid JSON falls back to defaults. Writes replace the file atomically.
 - **Windows:** `%APPDATA%\pace\settings.json` by default.

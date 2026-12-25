@@ -29,7 +29,8 @@ public partial class SettingsView : UserControl
         LandscapeSetting.IsVisible = mobileLayout;
         WordSize.Maximum = mobileLayout ? ReaderSettings.MaxScale : ReaderSettings.MaxDesktopWordScale;
         Preview.BaseFontSize = mobileLayout ? 37 : 29;
-        Preview.Height = mobileLayout ? 76 : 104;
+        // Reserve the maximum once so adjusting zoom never moves the slider under a finger.
+        PreviewSlot.Height = mobileLayout ? 110 : 136;
     }
 
     private void SwitchTab(object? sender, RoutedEventArgs e) => SelectTab(sender == AppearanceButton);
@@ -50,6 +51,8 @@ public partial class SettingsView : UserControl
         var appearance = new ReadingStyle((ReaderFont)FontPicker.SelectedIndex, (int)WordSize.Value,
             HighlightSwitch.IsChecked == true, SpacingSwitch.IsChecked == true, DarkSwitch.IsChecked == true);
         Preview.Typography = appearance;
+        var top = Preview.FitGuides(0, PreviewSlot.Height, WordSize.Maximum, preferredBaseline: PreviewSlot.Height / 2);
+        Preview.Margin = new(0, top, 0, 0);
         PreviewPaper.Background = appearance.Colors.Paper;
         SentencePreview.Foreground = appearance.Colors.For(TokenKind.Text);
         SentencePreview.FontFamily = appearance.Family;

@@ -234,18 +234,153 @@ public sealed class ReaderEndToEndTests
         var large = app.FocusInk();
         Assert.True(large.Height > originalSize * 1.6, $"Old: {originalSize}, enlarged: {large.Height}");
         var target = app.Center("CurrentWord");
-        Assert.InRange(Point.Distance(large.Center, target), 0, 2);
+        Assert.InRange(Math.Abs(large.Center.X - target.X), 0, 2);
 
-        // A one-letter word, punctuation, the paused excerpt and the play/pause layout must not
-        // move the fixed point in window coordinates, even at the maximum desktop setting.
+        // A capital is taller than the 'e' in Somewhere. Their feet share a baseline
+        // apart from the slight overshoot of the curved e, even at maximum zoom.
         app.Tap("NextButton");
         Assert.Equal("A", app.Word);
-        Assert.InRange(Point.Distance(app.FocusInk().Center, target), 0, 2);
+        var capital = app.FocusInk();
+        Assert.InRange(Math.Abs(capital.Center.X - target.X), 0, 2);
+        Assert.InRange(Math.Abs(capital.Bottom - large.Bottom), 0, 3);
         app.Window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
-        Assert.InRange(Point.Distance(app.FocusInk().Center, target), 0, 2);
+        Assert.Equal(capital, app.FocusInk());
         app.Window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
         app.Tap("PreviousButton");
         Assert.Equal(large, app.FocusInk());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(2.625)]
+    [InlineData(3)]
+    public void PhoneZoomKeepsTheSamePhysicalBaselineAtEveryStep(double density)
+    {
+        using var app = new ReaderWindow(mobileLayout: true);
+        app.Window.SetRenderScaling(density);
+        app.Tap("SampleButton");
+        var reader = app.Get<ReaderView>("Reader");
+        reader.Load(new("x\n\nxxxxxxxxxxxxxxxxxxxxxxxx", "Test"));
+        var baseline = app.FocusInk().Bottom;
+        for (var zoom = ReaderSettings.MinScale; zoom <= ReaderSettings.MaxScale; zoom += 10)
+        {
+            reader.ApplySettings(new(WordScale: zoom));
+            var normal = app.FocusInk();
+            Assert.Equal(baseline, normal.Bottom);
+            reader.Jump(true);
+            var fitted = app.FocusInk();
+            Assert.True(fitted.Height < normal.Height);
+            Assert.Equal(baseline, fitted.Bottom);
+            reader.Jump(false);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(390, 844, true)]
+    [InlineData(1200, 860, false)]
+    public void PreviewGrowsWithoutMovingTheBaselineOrTheSlider(int width, int height, bool mobile)
+    {
+        using var app = new ReaderWindow(width: width, height: height, mobileLayout: mobile);
+        app.Tap("SettingsButton");
+        app.Tap("AppearanceButton");
+        var preview = app.Get<FocusWord>("Preview");
+        var slider = app.Get<Slider>("WordSize");
+        var center = app.Center("WordSize");
+        var original = app.FocusInk("Preview");
+        var box = preview.Bounds;
+        slider.Value = slider.Maximum;
+        var enlarged = app.FocusInk("Preview");
+        Assert.True(preview.Bounds.Height > box.Height);
+        Assert.InRange(Math.Abs(enlarged.Height - original.Height * slider.Maximum / 100), 0, 2);
+        Assert.InRange(Math.Abs(enlarged.Bottom - original.Bottom), 0, 1);
+        Assert.Equal(center, app.Center("WordSize"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(390, 844, true, ReaderFont.Inter, 150)]
+    [InlineData(390, 844, true, ReaderFont.OpenDyslexic, 150)]
+    [InlineData(812, 375, true, ReaderFont.Lexend, 150)]
+    [InlineData(1024, 768, true, ReaderFont.Inter, 150)]
+    [InlineData(1200, 860, false, ReaderFont.Inter, 150)]
+    [InlineData(1920, 1080, false, ReaderFont.Inter, 300)]
+    public async Task ZoomExpandsTheGuidesAroundOneScreenBaseline(int width, int height, bool mobile, ReaderFont font, int zoom)
+    {
+        var settings = new MemorySettings();
+        settings.Save(new(Font: font, WideSpacing: font == ReaderFont.OpenDyslexic));
+        using var app = new ReaderWindow(settings, width, height, mobileLayout: mobile);
+        // Each paragraph focuses a flat-bottomed x. Tall accents and descenders fit
+        // in the available space; only the final paragraph needs to shrink.
+        var medium = width >= 1000 ? "xxxxxxxxxxxx" : "xxxx";
+        await app.Window.Clipboard!.SetTextAsync($"x\n\nÁxx\n\ngxg\n\n{medium}\n\n{new string('x', 24)}");
+        app.Tap("PasteButton");
+        app.Tap("StartButton");
+        var word = app.Get<FocusWord>("CurrentWord");
+        var normal = app.FocusInk();
+        var originalBox = word.Bounds;
+        var play = app.Center("PlayButton");
+        app.Tap("SettingsButton");
+        app.Tap("AppearanceButton");
+        app.Get<Slider>("WordSize").Value = zoom;
+        app.Tap("SaveButton");
+        var large = app.FocusInk();
+        var box = word.Bounds;
+        Assert.True(box.Height > originalBox.Height, $"Guide height stayed at {originalBox.Height} at {zoom}%");
+        Assert.True(box.Width > originalBox.Width);
+        Assert.InRange(Math.Abs(large.Height - normal.Height * zoom / 100), 0, 2);
+        Assert.Equal(normal.Bottom, large.Bottom);
+        Assert.Equal(play, app.Center("PlayButton"));
+
+        foreach (var text in new[] { "Áxx", "gxg", medium })
+        {
+            app.Tap("NextButton");
+            var next = app.FocusInk();
+            Assert.Equal(text, app.Word);
+            Assert.Equal(box, word.Bounds);
+            Assert.InRange(Math.Abs(next.Height - large.Height), 0, 1);
+            Assert.Equal(normal.Bottom, next.Bottom);
+        }
+        app.Tap("NextButton");
+        var fitted = app.FocusInk();
+        Assert.True(fitted.Height < large.Height);
+        Assert.Equal(normal.Bottom, fitted.Bottom);
+        Assert.Equal(box, word.Bounds);
+        using var finger = app.Window.TouchBegin(play);
+        Assert.Equal(fitted, app.FocusInk());
+        app.Window.TouchEnd(finger, play);
+        app.Tap("PreviousButton");
+        Assert.Equal(large, app.FocusInk());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(320, 400, ReaderFont.Inter)]
+    [InlineData(1200, 515, ReaderFont.Inter)]
+    [InlineData(900, 600, ReaderFont.OpenDyslexic)]
+    public void ShortWindowsKeepTheBaselineAndRoomForThePausedLine(int width, int height, ReaderFont font)
+    {
+        var settings = new ReaderSettings(Font: font, WideSpacing: font == ReaderFont.OpenDyslexic);
+        using var app = new ReaderWindow(width: width, height: height);
+        app.Tap("SampleButton");
+        var reader = app.Get<ReaderView>("Reader");
+        reader.ApplySettings(settings);
+        reader.Load(new("x\n\nÁxx\n\ngxx with context", "Test"));
+        var original = app.FocusInk();
+        reader.ApplySettings(settings with { WordScale = 300 });
+        var enlarged = app.FocusInk();
+        Assert.True(enlarged.Height > original.Height);
+        Assert.Equal(original.Bottom, enlarged.Bottom);
+        app.Tap("NextButton");
+        var tall = app.FocusInk();
+        Assert.True(tall.Height < enlarged.Height); // The capital's accent really does run out of headroom.
+        Assert.Equal(original.Bottom, tall.Bottom);
+        app.Tap("NextButton");
+        Assert.Equal(enlarged, app.FocusInk());
+        var word = app.Get<FocusWord>("CurrentWord");
+        var context = app.Get<ScrollViewer>("ContextArea");
+        var line = app.Get<TextBlock>("ContextText").TextLayout.TextLines[0];
+        Assert.True(context.Bounds.Height >= line.Height - 1);
+        Assert.True(line.Baseline < context.Bounds.Height);
+        Assert.True(word.Bounds.Bottom < context.Bounds.Top);
+        var controls = app.Get<Control>("ControlsPanel");
+        Assert.True(context.TranslatePoint(new(0, context.Bounds.Height), controls)!.Value.Y <= 0);
     }
 
     [AvaloniaFact]
@@ -498,12 +633,12 @@ public sealed class ReaderEndToEndTests
             return element.TranslatePoint(new Rect(element.Bounds.Size).Center, Window)!.Value;
         }
 
-        public Rect FocusInk()
+        public Rect FocusInk(string name = "CurrentWord")
         {
             using var frame = Window.CaptureRenderedFrame()!;
-            var word = Get<FocusWord>("CurrentWord");
+            var word = Get<FocusWord>(name);
             var area = new Rect(word.TranslatePoint(default, Window)!.Value, word.Bounds.Size);
-            return FocusWordRenderingTests.AccentBounds(frame, area);
+            return FocusWordRenderingTests.AccentBounds(frame, area, Window.RenderScaling);
         }
 
         public void Tap(string name)

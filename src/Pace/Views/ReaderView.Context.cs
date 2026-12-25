@@ -46,7 +46,10 @@ public partial class ReaderView
             if (i > _excerpt.Start && words[i - 1].End < token.Offset)
             {
                 var gap = new Run(document.Source[words[i - 1].End..token.Offset].Replace('\n', ' '));
-                if (_settings.WideSpacing && token.Kind == TokenKind.Text) gap.FontSize = ContextText.FontSize * 1.7;
+                // Larger type for spaces also raises the line's baseline and can clip
+                // the paused text when a zoomed word leaves just one line of context.
+                if (_settings.WideSpacing && token.Kind == TokenKind.Text)
+                    gap.LetterSpacing = ContextText.LetterSpacing + 0.27 * ContextText.FontSize;
                 inlines.Add(gap);
             }
             var run = new Run(document.AsSpan(token).ToString()) { Foreground = colors.For(token.Kind) };
