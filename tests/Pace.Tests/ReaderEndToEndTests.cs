@@ -96,6 +96,53 @@ public sealed class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public async Task LongPastesStayEditableAndReadEveryPartIncludingTheLastSentence()
+    {
+        using var app = new ReaderWindow(mobileLayout: true);
+        var text = "First. " + string.Concat(Enumerable.Repeat("café ", 1600)) + "done.\r\nLast sentence.";
+        await app.Window.Clipboard!.SetTextAsync(text);
+        app.Tap("PasteButton");
+        var editor = app.Get<TextBox>("PasteInput");
+        Assert.StartsWith("First.", editor.Text);
+        Assert.True(editor.Text!.Length < text.Length);
+        app.Tap("LaterPart");
+        editor.Text = "middle. " + editor.Text;
+        app.Tap("EarlierPart");
+        Assert.StartsWith("First.", editor.Text);
+        app.Tap("LaterPart");
+        Assert.StartsWith("middle.", editor.Text);
+        app.Tap("StartButton");
+        Assert.Equal($"1 / {1605:N0}", app.Get<TextBlock>("ProgressText").Text);
+        app.Tap("NextButton");
+        app.Tap("NextButton");
+        Assert.Equal("café", app.Word);
+        app.Tap("NextButton");
+        Assert.Equal("Last sentence.", app.Sentence);
+        app.Tap("BackButton");
+        await app.Window.Clipboard!.SetTextAsync("Short paste.");
+        app.Tap("PasteButton");
+        Assert.False(app.Visible("PastePages"));
+        app.Tap("StartButton");
+        Assert.Equal("Short paste.", app.Sentence);
+    }
+
+    [AvaloniaFact]
+    public async Task ManualPasteInAnOpenDialogKeepsTheRestOfTheText()
+    {
+        using var app = new ReaderWindow();
+        await app.Window.Clipboard!.SetTextAsync("");
+        app.Tap("PasteButton");
+        var editor = app.Get<TextBox>("PasteInput");
+        await app.Window.Clipboard!.SetTextAsync(new string('x', 1023) + "🌊 " + new string('y', 4000) + ". All here.");
+        editor.Paste();
+        await app.UntilAsync(() => app.Visible("PastePages"));
+        Assert.False(char.IsHighSurrogate(editor.Text![^1]));
+        app.Tap("StartButton");
+        app.Tap("NextButton");
+        Assert.Equal("All here.", app.Sentence);
+    }
+
+    [AvaloniaFact]
     public async Task PastingALinkPreviewsItAndEnterLoadsANavigableArticle()
     {
         var page = new DelayedRequest();

@@ -46,7 +46,7 @@
 
       <StackPanel Grid.Row="1" x:Name="Home" MaxWidth="540" VerticalAlignment="Center" Margin="18,0">
         <Image x:Name="Illustration" Source="/Assets/Landscape.png" MaxWidth="410" Stretch="Uniform"
-               RenderOptions.BitmapInterpolationMode="HighQuality" HorizontalAlignment="Center" />
+               RenderOptions.BitmapInterpolationMode="MediumQuality" HorizontalAlignment="Center" />
         <TextBlock x:Name="Welcome" Text="Ready to read?" FontFamily="{StaticResource Serif}" FontSize="42"
                    LetterSpacing="-1.3" HorizontalAlignment="Center" Margin="0,22,0,0" />
         <TextBlock x:Name="Introduction" Text="One word at a time, at your own pace." TextAlignment="Center"
@@ -108,7 +108,7 @@
     <Grid x:Name="Overlay" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
       <Border Background="#59122E2D" PointerPressed="Dismiss" />
       <InputPaneAwareDecorator Behavior="Resize">
-        <Border Background="{DynamicResource Paper}" CornerRadius="22" BoxShadow="0 14 48 0 #280C2926"
+        <Border Background="{DynamicResource Paper}" CornerRadius="22" BoxShadow="0 3 0 0 #180C2926"
                 VerticalAlignment="Center" MaxWidth="440" Padding="22,18,22,22" Margin="14">
           <Grid RowDefinitions="Auto,*" RowSpacing="14">
             <Grid ColumnDefinitions="*,44">
@@ -119,10 +119,22 @@
             </Grid>
             <views:SettingsView x:Name="Preferences" Grid.Row="1" />
             <Grid x:Name="PastePanel" Grid.Row="1" RowDefinitions="*,Auto" RowSpacing="16">
-              <TextBox x:Name="PasteInput" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="220" MinHeight="50" FontSize="16"
-                       CornerRadius="12" PlaceholderText="Type or paste your text here…" Background="{DynamicResource Card}"
-                       Padding="12" SelectionBrush="{DynamicResource Highlight}" SelectionForegroundBrush="{DynamicResource Ink}"
-                       AutomationProperties.Name="Text to read" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+              <Grid x:Name="PasteEditor" RowDefinitions="*,Auto">
+                <TextBox x:Name="PasteInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" FontSize="16"
+                         CornerRadius="12" PlaceholderText="Type or paste your text here…" Background="{DynamicResource Card}"
+                         Padding="12" SelectionBrush="{DynamicResource Highlight}" SelectionForegroundBrush="{DynamicResource Ink}"
+                         AutomationProperties.Name="Text to read" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                <Grid x:Name="PastePages" Grid.Row="1" ColumnDefinitions="44,*,44" Margin="0,4,0,0" IsVisible="False">
+                  <Button x:Name="EarlierPart" Classes="plain round" Click="ChangePart" AutomationProperties.Name="Previous text part">
+                    <Path Classes="icon" Data="M15 5 L8 12 L15 19" />
+                  </Button>
+                  <TextBlock x:Name="PartLabel" Grid.Column="1" Classes="detail" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <Button x:Name="LaterPart" Grid.Column="2" Classes="plain round" Click="ChangePart" AutomationProperties.Name="Next text part">
+                    <Path Classes="icon" Data="M9 5 L16 12 L9 19" />
+                  </Button>
+                </Grid>
+              </Grid>
               <Button Grid.Row="1" x:Name="StartButton" Classes="action" Content="Start reading" Click="StartPaste" />
             </Grid>
             <ScrollViewer x:Name="LinkPanel" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">

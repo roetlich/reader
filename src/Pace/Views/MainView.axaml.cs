@@ -24,7 +24,7 @@ public partial class MainView : UserControl
     private readonly SettingsStore _store;
     private ReaderSettings _settings;
     private TopLevel? _top;
-    private enum Dialog { Paste, Link, Settings }
+    private enum Dialog { Paste, Link, Settings, Loading }
     private int _dialogVersion;
     private CancellationTokenSource? _import;
     public LinkReader Links { get; set; } = new(webBase: (Application.Current as App)?.WebBase);
@@ -52,7 +52,17 @@ public partial class MainView : UserControl
             CloseDialog();
             SaveSettings(settings);
         };
-        PasteInput.TextChanged += (_, _) => StartButton.IsEnabled = !string.IsNullOrWhiteSpace(PasteInput.Text);
+        PasteInput.TextChanging += (_, _) => PasteChanged();
+        PasteInput.PastingFromClipboard += PasteFromClipboard;
+        PasteInput.AddHandler(TextInputEvent, (_, e) =>
+        {
+            // Some virtual keyboards deliver a paste as one text input event.
+            if (e.Text is { Length: > EditorLimit } text)
+            {
+                InsertLongPaste(text);
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
         LinkInput.TextChanged += (_, _) =>
         {
             ReadLinkButton.IsEnabled = !string.IsNullOrWhiteSpace(LinkInput.Text);
@@ -105,7 +115,7 @@ public partial class MainView : UserControl
         OpenActions.Margin = new(0, shortScreen ? 16 : 32, 0, 0);
         MoreActions.Margin = new(0, shortScreen ? 4 : 16, 0, 0);
         DropHint.IsVisible = Home.IsVisible && wide && !shortScreen && !OperatingSystem.IsAndroid();
-        PasteInput.Height = Math.Clamp(Bounds.Height - 255, 64, 220);
+        PasteEditor.Height = Math.Clamp(Bounds.Height - 255, 100, 220);
     }
 
     public void Pause() => Reader.Pause();
@@ -156,18 +166,12 @@ public partial class MainView : UserControl
             await ReadFile(file);
     }
 
-    private async Task ReadFile(IStorageFile file)
+    private Task ReadFile(IStorageFile file) => ImportAsync(async cancellation =>
     {
-        Pause();
-        try
-        {
-            using (file)
-            await using (var stream = await file.OpenReadAsync())
-                SetDocument(await ReadingDocument.FromStreamAsync(stream, file.Name));
-        }
-        catch (InvalidDataException ex) { ShowMessage(ex.Message); }
-        catch (Exception) { ShowMessage("Couldn’t read this file. Choose a plain text or source file."); }
-    }
+        using (file)
+        await using (var stream = await file.OpenReadAsync())
+            return await ReadingDocument.FromStreamAsync(stream, file.Name, cancellation);
+    });
 
     private async void ShowEditor(object? sender, RoutedEventArgs e)
     {
@@ -188,19 +192,23 @@ public partial class MainView : UserControl
                 input = LinkInput;
             }
             if (input == LinkInput && !LinkReader.IsWebLink(contents)) return;
+            if (input == PasteInput && contents.Length > EditorLimit)
+            {
+                SplitPaste(contents);
+                return;
+            }
             input.Text = input == LinkInput ? contents.Trim() : contents;
             input.SelectAll();
         }
         catch (Exception) { /* Browsers can deny clipboard access. The editor still accepts a manual paste. */ }
     }
 
-    private void StartPaste(object? sender, RoutedEventArgs e)
+    private async void StartPaste(object? sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(PasteInput.Text)) return;
-        var text = PasteInput.Text;
+        if (!StartButton.IsEnabled || _import is not null) return;
+        var text = PastedText();
         CloseDialog();
-        try { SetDocument(new(text, "Pasted text")); }
-        catch (InvalidDataException ex) { ShowMessage(ex.Message); }
+        await ImportAsync(token => ReadingDocument.FromTextAsync(text, "Pasted text", token));
     }
 
     private void ShowSettings(object? sender, RoutedEventArgs e)
@@ -217,13 +225,14 @@ public partial class MainView : UserControl
         Pause();
         Preferences.IsVisible = panel == Dialog.Settings;
         PastePanel.IsVisible = panel == Dialog.Paste;
-        LinkPanel.IsVisible = panel == Dialog.Link;
+        LinkPanel.IsVisible = panel is Dialog.Link or Dialog.Loading;
+        LinkInput.IsVisible = panel == Dialog.Link;
         StartButton.IsEnabled = ReadLinkButton.IsEnabled = false;
-        if (panel == Dialog.Link) SetLinkState(false);
+        if (LinkPanel.IsVisible) SetLinkState(panel == Dialog.Loading);
         else DialogTitle.Text = panel == Dialog.Settings ? "Settings" : "Paste text";
         MainContent.IsEnabled = false;
         Overlay.IsVisible = true;
-        if (panel != Dialog.Settings)
+        if (panel is Dialog.Link or Dialog.Paste)
         {
             // The scroll viewer attaches its content during layout, after the first click.
             var version = _dialogVersion;
@@ -237,29 +246,50 @@ public partial class MainView : UserControl
 
     private async void ReadLink(object? sender, RoutedEventArgs e)
     {
-        if (_import is not null || string.IsNullOrWhiteSpace(LinkInput.Text)) return;
+        var link = LinkInput.Text;
+        if (string.IsNullOrWhiteSpace(link)) return;
+        await ImportAsync(token => Links.OpenAsync(link, token), link: true);
+    }
+
+    private async Task ImportAsync(Func<CancellationToken, Task<ReadingDocument>> open, bool link = false)
+    {
+        if (_import is not null) return;
+        Pause();
         using var request = _import = new CancellationTokenSource();
-        SetLinkState(true);
-        CancelLinkButton.Focus();
         ReadingDocument document;
-        try { document = await Links.OpenAsync(LinkInput.Text, request.Token); }
+        try
+        {
+            var pending = open(request.Token);
+            if (!pending.IsCompleted)
+            {
+                if (link) SetLinkState(true);
+                else ShowDialog(Dialog.Loading);
+                CancelLinkButton.Focus();
+            }
+            document = await pending;
+        }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
         catch (Exception ex)
         {
             if (_import != request) return;
             _import = null;
-            SetLinkState(false, ex is InvalidDataException ? ex.Message : "Couldn’t open this page. Try pasting the text.");
+            if (link) SetLinkState(false, ex is InvalidDataException ? ex.Message : "Couldn’t open this page. Try pasting the text.");
+            else
+            {
+                if (Overlay.IsVisible) CloseDialog();
+                ShowMessage(ex is InvalidDataException ? ex.Message : "Couldn’t read this file. Choose a plain text or source file.");
+            }
             return;
         }
         if (_import != request) return;
         _import = null;
-        CloseDialog();
+        if (Overlay.IsVisible) CloseDialog();
         SetDocument(document);
     }
 
     private void SetLinkState(bool loading, string? error = null)
     {
-        DialogTitle.Text = loading ? "Opening link…" : "Open link";
+        DialogTitle.Text = !loading ? "Open link" : LinkInput.IsVisible ? "Opening link…" : "Preparing text…";
         LinkHint.IsVisible = !loading && error is null;
         LinkInput.IsEnabled = ReadLinkButton.IsVisible = !loading;
         CancelLinkButton.IsVisible = LinkLoading.IsVisible = LinkLoading.IsIndeterminate = loading;
@@ -283,8 +313,8 @@ public partial class MainView : UserControl
         CancelImport();
         Overlay.IsVisible = false;
         MainContent.IsEnabled = true;
-        PasteInput.Clear();
-        LinkInput.Clear();
+        ClearPaste();
+        LinkInput.Text = null;
         Focus();
     }
 

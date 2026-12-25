@@ -16,6 +16,8 @@ On NixOS, `nix-shell --run 'make run'` provides the SDK and the Linux graphics l
 
 Choose **Try a sample**, **Open link**, **Open file** or **Paste text**. You can also drop a file on the window. Local files are plain text (UTF-8 or BOM-marked Unicode), up to four million characters. Source files, fenced code blocks and recognizable pasted code lines are detected automatically.
 
+Long pastes open in editable parts so you can start reviewing the first lines right away. Use the arrows to move between parts, then **Read all parts** to read them as one document. Canceling an import keeps your place in the previous document.
+
 | Control | Behavior |
 | --- | --- |
 | Play or **Space** | Hold to read. Release to pause on the current word. Turn off **Hold to read** to toggle instead. At the end, play again to restart. |
@@ -32,7 +34,7 @@ The paused excerpt keeps the current token in context. Code uses a small languag
 
 ## Read a link
 
-Choose **Open link**, paste a public web address and select **Start reading**. If the clipboard contains a link, Pace can fill it in for you. **Ctrl+V** also recognizes a single HTTP(S) URL. **Paste text** always treats the clipboard as literal text. Both editors accept manual entry if clipboard access is unavailable. Canceling a download keeps your place in the previous document.
+Choose **Open link**, paste a public web address and select **Start reading**. If the clipboard contains a link, Pace can fill it in for you. **Ctrl+V** also recognizes a single HTTP(S) URL. **Paste text** always treats the clipboard as literal text. Both editors accept manual entry if clipboard access is unavailable.
 
 - [Wikipedia](https://en.wikipedia.org/wiki/Plato) uses the full article in the linked language. [Stanford Encyclopedia of Philosophy](https://plato.stanford.edu/entries/plato/) entries include the introduction and main sections.
 - A public GitHub [repository](https://github.com/AvaloniaUI/Avalonia) or folder opens its README. File links open Markdown as readable text or [source code](https://github.com/AvaloniaUI/Avalonia/blob/12.2.2/src/Avalonia.Controls/Slider.cs#L8-L11) with line navigation. `#L8` and `#L8-L11` select specific lines. Raw GitHub links work too.
