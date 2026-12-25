@@ -84,17 +84,23 @@ public sealed partial class LinkReader(HttpClient? client = null, Uri? webBase =
 
         var (text, type) = await FetchAsync(target, cancellation).ConfigureAwait(false);
         if (stanford || type is "text/html" or "application/xhtml+xml" || type is null && text.AsSpan().TrimStart().StartsWith("<"))
-            return ArticleText.Page(text, url, cancellation);
-        return TextFile(url, text, type == "text/markdown", cancellation);
+        {
+            var page = await ArticleText.PageAsync(text, url, cancellation).ConfigureAwait(false);
+            return await ReadingDocument.ArticleAsync(page.Text, page.Title, cancellation).ConfigureAwait(false);
+        }
+        return await TextFileAsync(url, text, type == "text/markdown", cancellation).ConfigureAwait(false);
     }
 
-    private static ReadingDocument TextFile(Uri url, string text, bool markdown, CancellationToken cancellation)
+    private static async Task<ReadingDocument> TextFileAsync(Uri url, string text, bool markdown, CancellationToken cancellation)
     {
         var name = Uri.UnescapeDataString(Path.GetFileName(url.AbsolutePath));
         if (name.Length == 0) name = url.Host;
         if (markdown || Path.GetExtension(name).ToLowerInvariant() is ".md" or ".markdown" or ".mdown")
-            return ReadingDocument.Article(ArticleText.Markdown(text, cancellation), name);
-        return new(text, name);
+        {
+            var article = await ArticleText.MarkdownAsync(text, cancellation).ConfigureAwait(false);
+            return await ReadingDocument.ArticleAsync(article, name, cancellation).ConfigureAwait(false);
+        }
+        return await ReadingDocument.FromTextAsync(text, name, cancellation).ConfigureAwait(false);
     }
 
     private async Task<(string Text, string? Type)> FetchAsync(Uri target, CancellationToken cancellation, string? accept = null)

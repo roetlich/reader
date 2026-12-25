@@ -121,8 +121,11 @@ async Task ReadLink(string url, string endpoint, string content, string type, st
     await page.WaitForFunctionAsync("() => window.isTeal(340, 505)");
 }
 
+// Put the readable text after enough markup to exercise streaming, including
+// accented characters and entities that straddle input-buffer boundaries.
+var navigation = string.Concat(Enumerable.Repeat("<a data-mw='{}' href='/'>Autre café &amp; rivière</a>", 1500));
 await ReadLink("https://en.wikipedia.org/wiki/River", "https://en.wikipedia.org/w/rest.php/v1/page/River/html",
-    "<body class='mw-parser-output'><div class='hatnote'>Not here</div><p>River water runs through the valley.</p>",
+    $"<body class='mw-parser-output'><nav>{navigation}</nav><p>River water runs through the valley.</p>",
     "text/html", "river");
 await ReadLink("https://plato.stanford.edu/entries/birds/", siteUrl + "api/stanford/birds",
     "<nav>Skip</nav><div id='main-text'><p>Birds fly above the trees.</p></div>", "text/plain", "birds");

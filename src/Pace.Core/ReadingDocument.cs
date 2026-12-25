@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
@@ -36,13 +37,10 @@ public sealed partial class ReadingDocument
     public string Title { get; }
     public IReadOnlyList<Token> Tokens => _tokens;
 
-    public ReadingDocument(string source, string title) : this(source, title, article: false) { }
+    public ReadingDocument(string source, string title) : this(source, title, article: false, out var tokenizer) =>
+        tokenizer.Scan(MaxCharacters);
 
-    // A page heading can look like a filename (e.g. Node.js), and prose can end in ");".
-    // For structured articles the extractor already marks the code blocks explicitly.
-    internal static ReadingDocument Article(string source, string title) => new(source, title, article: true);
-
-    private ReadingDocument(string source, string title, bool article)
+    private ReadingDocument(string source, string title, bool article, out Tokenizer tokenizer)
     {
         if (string.IsNullOrWhiteSpace(source))
             throw new InvalidDataException("There’s no text to read.");
@@ -53,22 +51,55 @@ public sealed partial class ReadingDocument
 
         Source = source.ReplaceLineEndings("\n");
         Title = title;
+        // A page heading can look like a filename (e.g. Node.js). Structured
+        // articles already mark code blocks explicitly.
         var sourceFile = !article && CodeExtensions.Contains(Path.GetExtension(title));
         // Allow for spaces and punctuation. Underestimating by even one word
         // otherwise causes List to double and copy a book-sized array.
         _tokens = new(Source.Length / (sourceFile ? 3 : 5) + 1);
-        _starts = new(Source.Length / 48 + 1);
-        Tokenize(sourceFile, article);
-        if (_tokens.Count == 0) throw new InvalidDataException("There’s no text to read.");
+        _starts = new(Source.Length / 40 + 1);
+        tokenizer = new(this, sourceFile, article);
     }
 
-    public static async Task<ReadingDocument> FromStreamAsync(Stream stream, string title)
+    public static Task<ReadingDocument> FromTextAsync(string source, string title, CancellationToken cancellation = default) =>
+        ParseAsync(source, title, false, cancellation);
+
+    internal static Task<ReadingDocument> ArticleAsync(string source, string title, CancellationToken cancellation) =>
+        ParseAsync(source, title, true, cancellation);
+
+    private static async Task<ReadingDocument> ParseAsync(string source, string title, bool article, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        // Native clients can leave the UI thread. Single-threaded WebAssembly
+        // needs to hand control back to the browser between batches instead.
+        if (source.Length >= 32_768 && !OperatingSystem.IsBrowser() && SynchronizationContext.Current is not null)
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+        var document = new ReadingDocument(source, title, article, out var tokenizer);
+        var started = OperatingSystem.IsBrowser() ? Stopwatch.GetTimestamp() : 0;
+        while (!tokenizer.Scan(16_384))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (OperatingSystem.IsBrowser() && Stopwatch.GetElapsedTime(started).TotalMilliseconds >= 10)
+            {
+                await Task.Delay(1, cancellation).ConfigureAwait(false);
+                started = Stopwatch.GetTimestamp();
+            }
+        }
+        return document;
+    }
+
+    public static async Task<ReadingDocument> FromStreamAsync(Stream stream, string title, CancellationToken cancellation = default)
     {
         // Storage providers (notably Android and the browser) may return non-seekable streams.
+        cancellation.ThrowIfCancellationRequested();
+        // Each browser read crosses the JS boundary and slices a Blob.
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true),
-            detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            detectEncodingFromByteOrderMarks: true, bufferSize: OperatingSystem.IsBrowser() ? 32_768 : 1024, leaveOpen: true);
         var pool = ArrayPool<char>.Shared;
-        var buffer = pool.Rent(8192);
+        var initialSize = stream.CanSeek ? (int)Math.Clamp(stream.Length - stream.Position, 8192, MaxCharacters + 1) : 8192;
+        var buffer = pool.Rent(initialSize);
+        string source;
         try
         {
             var length = 0;
@@ -81,7 +112,7 @@ public sealed partial class ReadingDocument
                     pool.Return(buffer, clearArray: true);
                     buffer = larger;
                 }
-                var count = await reader.ReadAsync(buffer.AsMemory(length)).ConfigureAwait(false);
+                var count = await reader.ReadAsync(buffer.AsMemory(length), cancellation).ConfigureAwait(false);
                 if (count == 0) break;
                 length += count;
                 if (length > MaxCharacters)
@@ -106,13 +137,14 @@ public sealed partial class ReadingDocument
                 }
                 text = text[..dest];
             }
-            return new(text.ToString(), title);
+            source = text.ToString();
         }
         catch (DecoderFallbackException)
         {
             throw new InvalidDataException("Choose a UTF-8 text or source file.");
         }
         finally { pool.Return(buffer, clearArray: true); }
+        return await FromTextAsync(source, title, cancellation).ConfigureAwait(false);
     }
 
     public Segment SegmentAt(int index)
@@ -131,12 +163,18 @@ public sealed partial class ReadingDocument
     private void AddToken(int offset, int length, TokenKind kind = TokenKind.Text)
     {
         const int chunkLength = 32;
+        // In normalized lines, each ASCII character is a single grapheme.
+        var ascii = length > chunkLength && Ascii.IsValid(Source.AsSpan(offset, length));
         while (length > chunkLength)
         {
-            var chunk = 0;
-            for (var i = 0; i < chunkLength && chunk < length; i++)
-                chunk += StringInfo.GetNextTextElementLength(Source.AsSpan(offset + chunk, length - chunk));
-            if (chunk == length) break;
+            var chunk = chunkLength;
+            if (!ascii)
+            {
+                chunk = 0;
+                for (var i = 0; i < chunkLength && chunk < length; i++)
+                    chunk += StringInfo.GetNextTextElementLength(Source.AsSpan(offset + chunk, length - chunk));
+                if (chunk == length) break;
+            }
             _tokens.Add(new(offset, chunk, kind));
             offset += chunk;
             length -= chunk;
@@ -159,43 +197,56 @@ public sealed partial class ReadingDocument
         return new(start, end);
     }
 
-    // A soft wrap can continue a sentence. A blank line or a line of code is a hard boundary.
-    private void Tokenize(bool sourceFile, bool article)
+    // A batch may stop inside a line, but only between complete words or lexemes.
+    // Keep the line classification, fence and sentence state across that boundary.
+    private struct Tokenizer(ReadingDocument document, bool sourceFile, bool article)
     {
-        var newSentence = true;
-        var fenced = false;
-        foreach (var range in Source.AsSpan().Split('\n'))
-        {
-            var line = Source.AsSpan(range);
-            var trimmed = line.Trim();
-            if (trimmed.IsEmpty)
-            {
-                newSentence = true;
-                continue;
-            }
-            if (!sourceFile && trimmed.StartsWith("```"))
-            {
-                fenced = !fenced;
-                newSentence = true;
-                continue;
-            }
-            if (sourceFile || fenced || !article && LooksLikeCode(trimmed))
-            {
-                _starts.Add(_tokens.Count);
-                TokenizeCode(line, range.Start.Value);
-                newSentence = true;
-                continue;
-            }
+        private int _next, _lineEnd;
+        private bool _newSentence = true, _fenced, _code;
 
-            newSentence = TokenizeWords(line, range.Start.Value, TokenKind.Text, newSentence);
+        public bool Scan(int budget)
+        {
+            var source = document.Source.AsSpan();
+            var stop = Math.Min(source.Length, _next + budget);
+            while (_next < stop)
+            {
+                if (_next >= _lineEnd)
+                {
+                    var separator = source[_next..].IndexOf('\n');
+                    _lineEnd = separator < 0 ? source.Length : _next + separator;
+                    var trimmed = source[_next.._lineEnd].Trim();
+                    if (trimmed.IsEmpty || !sourceFile && trimmed.StartsWith("```"))
+                    {
+                        if (!trimmed.IsEmpty) _fenced = !_fenced;
+                        _newSentence = true;
+                        _next = _lineEnd + 1;
+                        continue;
+                    }
+                    _code = sourceFile || _fenced || !article && LooksLikeCode(trimmed);
+                    if (_code)
+                    {
+                        document._starts.Add(document._tokens.Count);
+                        _newSentence = true;
+                    }
+                }
+                var line = source[_next.._lineEnd];
+                _next += _code ? document.TokenizeCode(line, _next, stop - _next)
+                    : document.TokenizeWords(line, _next, TokenKind.Text, ref _newSentence, stop - _next);
+                if (_next == _lineEnd) _next++;
+            }
+            if (_next < source.Length) return false;
+            if (document._tokens.Count == 0) throw new InvalidDataException("There’s no text to read.");
+            return true;
         }
     }
 
     // Prose, strings and comments share a linear scan. Ideographic sentence marks
     // can delimit adjacent sentences without spaces; keep their closing quotes.
-    private bool TokenizeWords(ReadOnlySpan<char> text, int offset, TokenKind kind, bool newSentence = false)
+    private int TokenizeWords(ReadOnlySpan<char> text, int offset, TokenKind kind, ref bool newSentence, int budget)
     {
-        for (var i = 0; i < text.Length;)
+        var stop = Math.Min(text.Length, budget);
+        var i = 0;
+        while (i < stop)
         {
             if (char.IsWhiteSpace(text[i]))
             {
@@ -217,7 +268,7 @@ public sealed partial class ReadingDocument
             AddToken(offset + start, i - start, kind);
             newSentence = kind == TokenKind.Text && EndsSentence(text[start..i], text[i..]);
         }
-        return newSentence;
+        return i;
     }
 
     private static readonly HashSet<string> Abbreviations = [with(StringComparer.OrdinalIgnoreCase),

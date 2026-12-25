@@ -15,7 +15,7 @@ public sealed partial class LinkReader
             var raw = url.Host == "raw.githubusercontent.com" ? url :
                 new Uri($"https://raw.githubusercontent.com/{path[0]}/{path[1]}/{string.Join('/', path[3..])}");
             var (file, _) = await FetchAsync(raw, cancellation).ConfigureAwait(false);
-            return TextFile(url, SelectedLines(file, url.Fragment), false, cancellation);
+            return await TextFileAsync(url, SelectedLines(file, url.Fragment), false, cancellation).ConfigureAwait(false);
         }
 
         const string unsupported = "Use a public GitHub repository, file, issue or pull request link.";
@@ -28,7 +28,8 @@ public sealed partial class LinkReader
             var branch = path.Length > 3 ? "?ref=" + path[3] : "";
             var (html, _) = await FetchAsync(new(api, "readme" + folder + branch), cancellation,
                 "application/vnd.github.html+json").ConfigureAwait(false);
-            return ReadingDocument.Article(ArticleText.Fragment(html, cancellation), $"{repo} · README");
+            var article = await ArticleText.FragmentAsync(html, cancellation).ConfigureAwait(false);
+            return await ReadingDocument.ArticleAsync(article, $"{repo} · README", cancellation).ConfigureAwait(false);
         }
 
         if (path is [_, _, "issues" or "pull", var id, ..])
@@ -41,7 +42,7 @@ public sealed partial class LinkReader
                 var format = parts is [_, "patch"] ? "patch" : "diff";
                 var (file, _) = await FetchAsync(new(api, $"pulls/{number}"), cancellation,
                     "application/vnd.github." + format).ConfigureAwait(false);
-                return new(file, $"{repo} #{number}.{format}");
+                return await ReadingDocument.FromTextAsync(file, $"{repo} #{number}.{format}", cancellation).ConfigureAwait(false);
             }
             return await DiscussionAsync(api, repo, number, pull, cancellation).ConfigureAwait(false);
         }
@@ -61,7 +62,7 @@ public sealed partial class LinkReader
         var title = item.GetProperty("title").GetString();
         var text = new StringBuilder(ArticleText.Prose(title ?? ""));
         if (item.GetProperty("body").GetString() is { Length: > 0 } body)
-            text.Append("\n\n").Append(ArticleText.Markdown(body, cancellation));
+            text.Append("\n\n").Append(await ArticleText.MarkdownAsync(body, cancellation).ConfigureAwait(false));
 
         // Conversation comments use the issues API even on PRs. Inline comments and review
         // summaries have separate feeds. Merge by timestamp instead of grouping by source.
@@ -99,14 +100,14 @@ public sealed partial class LinkReader
         }
         foreach (var reply in replies.OrderBy(r => r.Date, StringComparer.Ordinal))
         {
-            var message = ArticleText.Markdown(reply.Text, cancellation);
+            var message = await ArticleText.MarkdownAsync(reply.Text, cancellation).ConfigureAwait(false);
             if (message.Length == 0) continue;
             text.Append("\n\n");
             if (reply.Author is not null) text.Append(reply.Author).Append(":\n");
             text.Append(message);
             if (text.Length > ReadingDocument.MaxCharacters) throw new InvalidDataException(TooLarge);
         }
-        return ReadingDocument.Article(text.ToString(), $"{repo} #{number} · {title}");
+        return await ReadingDocument.ArticleAsync(text.ToString(), $"{repo} #{number} · {title}", cancellation).ConfigureAwait(false);
     }
 
     [GeneratedRegex(@"^#L(\d+)(?:-L?(\d+))?$")]

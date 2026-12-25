@@ -37,11 +37,12 @@ public sealed partial class ReadingDocument
         """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Lexemes();
 
-    private void TokenizeCode(ReadOnlySpan<char> line, int lineOffset)
+    private int TokenizeCode(ReadOnlySpan<char> line, int lineOffset, int budget)
     {
         var keywords = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (var match in Lexemes().EnumerateMatches(line))
         {
+            if (match.Index >= budget) return match.Index;
             var start = lineOffset + match.Index;
             var value = line.Slice(match.Index, match.Length);
             var kind = value[0] switch
@@ -56,7 +57,8 @@ public sealed partial class ReadingDocument
             };
             if (kind is TokenKind.String or TokenKind.Comment)
             {
-                TokenizeWords(value, start, kind);
+                var newSentence = false;
+                TokenizeWords(value, start, kind, ref newSentence, value.Length);
             }
             else if (kind == TokenKind.Identifier && value.Length > 6)
             {
@@ -76,5 +78,6 @@ public sealed partial class ReadingDocument
             }
             else AddToken(start, match.Length, kind);
         }
+        return line.Length;
     }
 }

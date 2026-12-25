@@ -7,6 +7,8 @@ namespace Pace.Tests;
 [Trait("Category", "integration")]
 public sealed class IntegrationTests
 {
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
     [Fact]
     public void SettingsRoundTripAndTolerateHandEditsWithoutDestroyingMalformedFiles()
     {
@@ -37,7 +39,7 @@ public sealed class IntegrationTests
     {
         byte[] data = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("   total += 1;\r\n\r\n  // café. Deux phrases!\r\nvalue")];
         await using var stream = new MemoryStream(data);
-        var reader = new ReadingSession(await ReadingDocument.FromStreamAsync(stream, "math.CS"));
+        var reader = new ReadingSession(await ReadingDocument.FromStreamAsync(stream, "math.CS", Cancellation));
         Assert.Equal("total", reader.CurrentText.ToString());
         reader.Next();
         Assert.Equal(TokenKind.Comment, reader.Current.Kind);
@@ -55,7 +57,7 @@ public sealed class IntegrationTests
     {
         const string text = "An ice cream 🍦 costs €3.\n\nCrème brûlée.";
         await using var stream = new ShortReads(Encoding.UTF8.GetBytes(text));
-        var document = await ReadingDocument.FromStreamAsync(stream, "menu.txt");
+        var document = await ReadingDocument.FromStreamAsync(stream, "menu.txt", Cancellation);
         Assert.Equal(text, document.Source);
         var reader = new ReadingSession(document);
         reader.Next();
@@ -76,7 +78,7 @@ public sealed class IntegrationTests
         // surrogate pair. The positions must still match a literal paste.
         var text = new string(' ', 8191) + "\r\nDr. Moon\rread it.\r\rNext\u2028line.\n\n«Café ☕» 🧭";
         await using var stream = new ShortReads(Encoding.UTF8.GetBytes(text));
-        var doc = await ReadingDocument.FromStreamAsync(stream, "notes.txt");
+        var doc = await ReadingDocument.FromStreamAsync(stream, "notes.txt", Cancellation);
         Assert.Equal(text.ReplaceLineEndings("\n"), doc.Source);
         var reader = new ReadingSession(doc);
         Assert.Equal("Dr. Moon\nread it.", doc.TextOf(reader.Sentence));
@@ -93,8 +95,35 @@ public sealed class IntegrationTests
         bytes.AsSpan().Fill((byte)' ');
         "\r\nEnd"u8.CopyTo(bytes.AsSpan(^5));
         await using var stream = new MemoryStream(bytes);
-        await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "large.txt"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "large.txt", Cancellation));
         Assert.True(stream.CanRead);
+    }
+
+    [Fact]
+    public async Task BulkImportsCanResumeWithinASentenceAndWithinAFencedCodeLine()
+    {
+        var prose = string.Concat(Enumerable.Repeat("Avec Marie 日本語 ", 2500)) + "here.";
+        var code = string.Concat(Enumerable.Repeat("parseHTTPResponse(items[i]); ", 1500)).TrimEnd();
+        var source = prose + "\r\n```cs\n" + code + "\n```\nThe end.";
+        var document = await ReadingDocument.FromTextAsync(source, "bulk", Cancellation);
+        var reader = new ReadingSession(document);
+        Assert.Equal(prose, document.TextOf(reader.Sentence));
+        reader.Next();
+        Assert.Equal(code, document.TextOf(reader.Sentence));
+        Assert.Equal(1500, document.Tokens.Count(t => t.Kind == TokenKind.Identifier && document.AsSpan(t) is "HTTP"));
+        reader.Next();
+        Assert.Equal("The end.", document.TextOf(reader.Sentence));
+        Assert.False(reader.CanGoNext);
+    }
+
+    [Fact]
+    public async Task CancelledImportsLeaveTheFileUnreadAndDoNotReturnPartialDocuments()
+    {
+        var cancelled = new CancellationToken(canceled: true);
+        using var stream = new MemoryStream("Some text."u8.ToArray());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadingDocument.FromStreamAsync(stream, "story.txt", cancelled));
+        Assert.Equal(0, stream.Position);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadingDocument.FromTextAsync("Some text.", "text", cancelled));
     }
 
     [Fact]
@@ -114,7 +143,7 @@ public sealed class IntegrationTests
         foreach (byte[] invalid in new byte[][] { [], [0x20, 0x0d], [0x61, 0, 0x62], [0xc3, 0x28] })
         {
             await using var stream = new MemoryStream(invalid);
-            await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "broken.txt"));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ReadingDocument.FromStreamAsync(stream, "broken.txt", Cancellation));
         }
     }
 

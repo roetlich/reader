@@ -82,6 +82,22 @@ public sealed class LinkReaderTests
     }
 
     [Fact]
+    public async Task ArticleCleanupKeepsInlineSpacingAndTitleWhileIgnoringPageMetadata()
+    {
+        using var http = new HttpClient(new ResponseHandler((_, _) => Page("""
+            <head><meta property="og:title" content="A clear day"><title>Whole site</title></head>
+            <body><main><article data-mw='{"parts":["do not read"]}'>
+            <p>  We <em>found</em>&nbsp;  the <b>river</b> <sup>[10]</sup> ,
+            <a href="/word" title="a detour">then</a>  the sea <span aria-hidden="true">noise</span> .  </p>
+            <p><span style="visibility:hidden">icon</span> Another<span> day</span>!</p>
+            <p><a href="/more">More</a></p></article></main></body>
+            """)));
+        var doc = await new LinkReader(http).OpenAsync("https://example.org/trip", Cancellation);
+        Assert.Equal("A clear day", doc.Title);
+        Assert.Equal("We found the river, then the sea.\n\nAnother day!", doc.Source);
+    }
+
+    [Fact]
     public async Task GenericPagesKeepVisibleProseAndCodeWithoutLoadingEmbeddedResources()
     {
         var requests = 0;

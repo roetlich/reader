@@ -1,8 +1,11 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using AngleSharp.Html.Parser.Tokens.Struct;
 using Markdig;
 
 namespace Pace.Core;
@@ -12,22 +15,77 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
 {
     private readonly StringBuilder _text = new();
     private readonly StringBuilder _block = new();
-    private bool _hasPlainText;
+    private bool _hasPlainText, _pendingSpace;
     private bool _hasBody;
     private int _skipSection;
 
-    private static IHtmlDocument Parse(string html) => new HtmlParser(new HtmlParserOptions
+    private static HtmlParser Parser() => new(new HtmlParserOptions
     {
         SkipComments = true,
         SkipScriptText = true,
         SkipRawText = true,
+        // Don't materialize unrelated metadata such as MediaWiki's per-node
+        // template JSON, image sources, tooltips and tracking attributes.
+        ShouldEmitAttribute = static (ref StructHtmlToken _, ReadOnlyMemory<char> name) => name.Span is
+            "class" or "id" or "role" or "hidden" or "style" or "aria-hidden" or "href" or "data-footnote-ref" or
+            "itemprop" or "property" or "content" or "type" or "encoding",
         DisableElementPositionTracking = true,
         MaximumDepth = 160
-    }).ParseDocument(html);
+    });
 
-    public static ReadingDocument Page(string html, Uri url, CancellationToken cancellation)
+    // A string parse runs to completion even through AngleSharp's async API.
+    // On single-threaded WebAssembly use the streaming parser for large pages:
+    // each refill is an opportunity to paint the progress bar or cancel.
+    private sealed class BrowserInput(string html) : Stream
     {
-        using var doc = Parse(html);
+        private long _started = Stopwatch.GetTimestamp();
+        private int _offset;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => html.Length * sizeof(char);
+        public override long Position { get => _offset; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            // WASM is little-endian. Expose the existing UTF-16 characters to
+            // the decoder instead of allocating another copy of the entire page.
+            var bytes = MemoryMarshal.AsBytes(html.AsSpan())[_offset..];
+            var count = Math.Min(bytes.Length, buffer.Length);
+            bytes[..count].CopyTo(buffer);
+            _offset += count;
+            return count;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellation = default)
+        {
+            if (Stopwatch.GetElapsedTime(_started).TotalMilliseconds >= 10)
+            {
+                await Task.Delay(1, cancellation).ConfigureAwait(false);
+                _started = Stopwatch.GetTimestamp();
+            }
+            return Read(buffer.Span);
+        }
+    }
+
+    private static async ValueTask<IHtmlDocument> ParseAsync(string html, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsBrowser() || html.Length < 32_768) return Parser().ParseDocument(html);
+        using var input = new BrowserInput(html);
+        return await Parser().ParseDocumentAsync(input, HtmlStreamSourceMode.Streaming, Encoding.Unicode, cancellation)
+            .ConfigureAwait(false);
+    }
+
+    public static async ValueTask<(string Text, string Title)> PageAsync(string html, Uri url, CancellationToken cancellation)
+    {
+        using var doc = await ParseAsync(html, cancellation).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         var reader = new ArticleText(false, cancellation);
         var body = doc.Body ?? throw Unreadable();
@@ -38,15 +96,20 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
             if (doc.GetElementById("preamble") is { } introduction) reader.Read(introduction);
             root = entry;
         }
-        else root = doc.QuerySelector("#mw-content-text .mw-parser-output, body.mw-parser-output") ?? ArticleRoot(body);
+        else if (body.ClassList.Contains("mw-parser-output")) root = body;
+        else root = doc.GetElementById("mw-content-text")?.QuerySelector(".mw-parser-output") ?? ArticleRoot(body);
 
-        var title = root.QuerySelector("h1")?.TextContent ?? doc.QuerySelector("meta[property='og:title']")?.GetAttribute("content")
-            ?? doc.QuerySelector("h1")?.TextContent ?? doc.Title ?? url.Host;
+        // Most REST articles have a title in the head and no h1. Avoid walking
+        // the entire DOM twice looking for a missing heading.
+        var hasHeading = html.Contains("<h1", StringComparison.OrdinalIgnoreCase);
+        var title = (hasHeading ? root.QuerySelector("h1")?.TextContent : null)
+            ?? (html.Contains("og:title", StringComparison.Ordinal) ? doc.QuerySelector("meta[property='og:title']")?.GetAttribute("content") : null)
+            ?? (hasHeading && root != body ? doc.QuerySelector("h1")?.TextContent : null) ?? doc.Title ?? url.Host;
         title = Prose(title).Replace(" - Wikipedia", "");
         reader.Read(root);
         var text = reader._text.ToString();
         if (!reader._hasBody || text.Length < 600 && Interstitial().IsMatch(text)) throw Unreadable();
-        return ReadingDocument.Article(text, title.Length == 0 ? url.Host : title);
+        return (text, title.Length == 0 ? url.Host : title);
     }
 
     private static InvalidDataException Unreadable() =>
@@ -78,13 +141,12 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UseYamlFrontMatter().UseTaskLists().UsePipeTables().UseFootnotes().Build();
 
-    public static string Markdown(string source, CancellationToken cancellation) =>
-        Fragment(Markdig.Markdown.ToHtml(source, Pipeline), cancellation);
+    public static ValueTask<string> MarkdownAsync(string source, CancellationToken cancellation) =>
+        FragmentAsync(Markdig.Markdown.ToHtml(source, Pipeline), cancellation);
 
-    public static string Fragment(string html, CancellationToken cancellation)
+    public static async ValueTask<string> FragmentAsync(string html, CancellationToken cancellation)
     {
-        cancellation.ThrowIfCancellationRequested();
-        using var doc = Parse(html);
+        using var doc = await ParseAsync(html, cancellation).ConfigureAwait(false);
         var reader = new ArticleText(true, cancellation);
         if (doc.Body is { } body) reader.Read(body);
         return reader._text.ToString();
@@ -146,24 +208,48 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
             else if (_skipSection == 0 && child is IText text)
             {
                 var value = tag is "code" or "kbd" ? text.Data : Marks().Replace(text.Data, "");
-                _block.Append(value);
-                if (!link && !_hasPlainText) _hasPlainText = value.EnumerateRunes().Any(Rune.IsLetterOrDigit);
+                Append(value, link);
             }
         }
         if (block) Flush(heading);
     }
 
+    // Collapse whitespace as we go, even across inline elements. Delaying the
+    // space also handles trailing blanks and spaces left by removed citations.
+    private void Append(string value, bool link)
+    {
+        if (!link && !_hasPlainText)
+        {
+            foreach (var rune in value.EnumerateRunes())
+                if (Rune.IsLetterOrDigit(rune))
+                {
+                    _hasPlainText = true;
+                    break;
+                }
+        }
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c)) _pendingSpace = true;
+            else
+            {
+                if (_pendingSpace && _block.Length != 0 && c is not (',' or '.' or ';' or ':' or '!' or '?'))
+                    _block.Append(' ');
+                _pendingSpace = false;
+                _block.Append(c);
+            }
+        }
+    }
+
     private void Flush(bool heading = false)
     {
         if (_block.Length == 0) return;
-        var line = Whitespace().Replace(_block.ToString(), " ").Trim();
+        var line = _block.ToString();
         if (heading && !fragment) line = HeadingNumber().Replace(line, "");
         // Link-only lists are usually navigation, contents, share tools or related pages.
         if (line.Length > 0 && (heading || _hasPlainText))
         {
-            line = BeforePunctuation().Replace(line, "");
             // Pronunciation guides often occupy the first or only part of a parenthesis.
-            if (!fragment) line = line.Replace("(; ", "(").Replace("(, ", "(").Replace(" ( )", "").Replace(" ()", "");
+            if (!fragment && line.Contains('(')) line = line.Replace("(; ", "(").Replace("(, ", "(").Replace(" ( )", "").Replace(" ()", "");
             AddBlock(line, !heading);
         }
         _block.Clear();
@@ -205,7 +291,4 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
-
-    [GeneratedRegex(@" (?=[,.;:!?])")]
-    private static partial Regex BeforePunctuation();
 }
