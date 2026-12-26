@@ -36,9 +36,10 @@ apk: ## Build a standalone APK including all managed assemblies
 	$(DOTNET) build $(ANDROID) -c $(CONFIG) -p:EmbedAssembliesIntoApk=true $(FLAGS)
 
 preview-apk: ## Build the experimental reader for installation alongside Pace
-	$(DOTNET) build $(ANDROID) -c Release -p:ApplicationId=app.pace.reader.preview -p:ApplicationTitle="Pace Preview" $(FLAGS)
+	# Isolate the generated manifest too: Android incremental builds can reuse the regular app ID.
+	$(DOTNET) build $(ANDROID) -c Release --artifacts-path artifacts/preview -p:ApplicationId=app.pace.reader.preview -p:ApplicationTitle="Pace Preview" $(FLAGS)
 	mkdir -p artifacts/android
-	cp $(ANDROID)/bin/Release/net11.0-android/app.pace.reader.preview-Signed.apk artifacts/android/Pace-Preview.apk
+	cp artifacts/preview/bin/Pace.Android/release/app.pace.reader.preview-Signed.apk artifacts/android/Pace-Preview.apk
 
 publish-linux: RID ?= linux-x64
 publish-windows: RID ?= win-x64
