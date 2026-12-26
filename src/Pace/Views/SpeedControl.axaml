@@ -2,11 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Pace.Views.SpeedControl">
   <Grid RowDefinitions="Auto,44">
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="5">
+    <StackPanel x:Name="SpeedReadout" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="5">
       <TextBlock x:Name="ValueText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
       <TextBlock x:Name="SpeedUnit" Text="WPM average" Foreground="{DynamicResource Muted}" FontSize="12" FontWeight="Medium"
                  LetterSpacing="0.5" VerticalAlignment="Center" Margin="0,3,0,0" />
     </StackPanel>
+    <Grid x:Name="AnalogReadout" IsVisible="False" IsHitTestVisible="False" MaxWidth="200" ColumnDefinitions="*,104,*">
+      <Border Height="4" CornerRadius="2" Background="{DynamicResource Line}">
+        <Border x:Name="LeftMeter" CornerRadius="2" Background="{DynamicResource Teal}" RenderTransformOrigin="100%,50%" />
+      </Border>
+      <TextBlock Grid.Column="1" x:Name="PaceLabel" Text="Base pace" FontSize="17" FontWeight="SemiBold"
+                 TextAlignment="Center" VerticalAlignment="Center" />
+      <Border Grid.Column="2" Height="4" CornerRadius="2" Background="{DynamicResource Line}">
+        <Border x:Name="RightMeter" CornerRadius="2" Background="{DynamicResource Teal}" RenderTransformOrigin="0%,50%" />
+      </Border>
+    </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="44,*,44" ColumnSpacing="4">
       <Button x:Name="Slower" Classes="plain round" AutomationProperties.Name="Read slower" Click="Decrease">
         <Path Classes="icon" Data="M5 12 H19" />

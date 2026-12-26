@@ -53,7 +53,10 @@ async Task<IPage> OpenReader(bool phone)
             Console.Error.WriteLine(message.Text);
     };
     await page.RouteAsync("https://freedictionaryapi.com/**", route => route.AbortAsync());
-    if (phone) await page.AddInitScriptAsync("localStorage['pace.settings'] = JSON.stringify({motionCues:true});");
+    // Exercise both the classic paused reader and the experimental page view.
+    await page.AddInitScriptAsync(phone
+        ? "localStorage['pace.settings'] ??= JSON.stringify({motionCues:true});"
+        : "localStorage['pace.settings'] ??= JSON.stringify({seamlessReading:false,analogSpeed:false});");
     await page.AddInitScriptAsync("""
         // Probe rendered pixels at the same CSS coordinates used for clicks and taps.
         window.isTeal = (x, y) => {
@@ -141,20 +144,43 @@ await phone.Touchscreen.TapAsync(285, 634); // Try a sample
 await phone.WaitForFunctionAsync("() => window.isTeal(122, 780)");
 await phone.Touchscreen.TapAsync(348, 784); // Next sentence
 await phone.WaitForFunctionAsync("() => window.isTeal(50, 67)");
-await phone.Keyboard.DownAsync("Space");
 await phone.EvaluateAsync("""
     () => {
-        // A phone without rotation data can still send linear acceleration. The
-        // upper left margin below the progress track is otherwise blank paper.
+        const ctx = document.querySelector('canvas.avalonia-canvas').getContext('2d');
+        const ratio = devicePixelRatio;
+        window.focusedWord = () => {
+            // The upper guide has a narrow orange tick, even for repeated words.
+            const [r,g] = ctx.getImageData(195 * ratio, 292 * ratio, 1, 1).data;
+            return r - g > 100;
+        };
         window.hasCue = () => {
-            const ctx = document.querySelector('canvas.avalonia-canvas').getContext('2d');
-            const ratio = devicePixelRatio;
             const pixels = ctx.getImageData(0, 85 * ratio, 60 * ratio, 160 * ratio).data;
-            for (let i = 1; i < pixels.length; i += 4) if (pixels[i] < 210) return true;
+            for (let i = 0; i < pixels.length; i += 4) {
+                const rgb = pixels[i] << 16 | pixels[i+1] << 8 | pixels[i+2];
+                if (rgb === 0x76b6ab || rgb === 0x92a9d4 || rgb === 0xb39dcb || rgb === 0x92b889) return true;
+            }
             return false;
         };
     }
     """);
+// Hold “water.” in the second paragraph, rewind past it, then release outside
+// the word. A new hold on the play button should resume at the new position.
+var touch = await phone.Context.NewCDPSessionAsync(phone);
+Task Contact(string type, int x = 0) => touch.SendAsync("Input.dispatchTouchEvent", new()
+{
+    ["type"] = type,
+    ["touchPoints"] = type == "touchEnd" ? Array.Empty<object>() : new object[] { new { x, y = 239 } }
+});
+await Contact("touchStart", 210);
+await phone.WaitForFunctionAsync("() => window.focusedWord() && window.isTeal(156, 67)");
+await Contact("touchMove", 64);
+await phone.WaitForFunctionAsync("() => window.focusedWord() && !window.isTeal(156, 67)");
+await Contact("touchEnd");
+await phone.WaitForFunctionAsync("() => !window.focusedWord() && window.isTeal(112, 67)");
+if (!await phone.EvaluateAsync<bool>("() => JSON.parse(localStorage['pace.settings']).wordsPerMinute == null"))
+    throw new InvalidOperationException("A temporary speed gesture overwrote the base pace.");
+await phone.Keyboard.DownAsync("Space");
+await phone.WaitForFunctionAsync("() => window.focusedWord()");
 // Even pre-granted DeviceMotionEvent.requestPermission() resolves asynchronously
 // in newer Chromium. Send readings like a sensor until the first cue is painted.
 await phone.WaitForFunctionAsync("""
@@ -165,9 +191,9 @@ await phone.WaitForFunctionAsync("""
     }
     """);
 await phone.Keyboard.UpAsync("Space");
-await phone.WaitForFunctionAsync("() => !window.hasCue()");
+await phone.WaitForFunctionAsync("() => !window.hasCue() && !window.focusedWord()");
 await phone.Touchscreen.TapAsync(38, 34); // Back
 await phone.WaitForFunctionAsync("() => window.isTeal(45, 565)");
 if (errors.Count > 0) throw new InvalidOperationException(string.Join('\n', errors));
-Console.WriteLine("WebAssembly smoke test passed: high-DPI mouse and touch, file, playback, motion cues, navigation, offline lookup, settings and link import.");
+Console.WriteLine("WebAssembly smoke test passed: high-DPI mouse and touch, file, playback, page holds, analog rewind, motion cues, navigation, offline lookup, settings and link import.");
 return 0;

@@ -6,6 +6,11 @@
       <Border x:Name="Progress" Background="{DynamicResource Teal}" HorizontalAlignment="Left" CornerRadius="2" />
     </Border>
     <Grid x:Name="Layout" Grid.Row="1" ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto">
+      <Grid x:Name="Page" Grid.Column="1" RowDefinitions="*,Auto">
+        <views:PassageView x:Name="Passage" PointerMoved="WordHovered" PointerExited="WordExited"
+                           AutomationProperties.Name="Document text" />
+        <TextBlock x:Name="PageHint" Grid.Row="1" Classes="detail" TextAlignment="Center" Margin="12,6,12,16" />
+      </Grid>
       <views:MotionDots x:Name="Dots" Grid.Column="1" IsHitTestVisible="False" />
       <Grid x:Name="Stage" Grid.Column="1" RowDefinitions="0,Auto,*" Margin="16,0">
         <views:FocusWord x:Name="CurrentWord" Grid.Row="1"

@@ -33,27 +33,37 @@
         <StackPanel x:Name="ReadingPanel" Spacing="16" Margin="0,2,0,4">
           <views:SpeedControl x:Name="DefaultSpeed" />
           <Border Height="1" Background="{DynamicResource Line}" />
-          <Grid ColumnDefinitions="*,88" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="16">
+          <Grid ColumnDefinitions="*,88" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="16">
             <StackPanel Classes="setting">
+              <TextBlock Classes="name" Text="Seamless reading" TextWrapping="Wrap" />
+              <TextBlock Classes="detail" Text="Browse the full text when paused. Hold a word to start there." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" x:Name="SeamlessSwitch" AutomationProperties.Name="Seamless reading" />
+            <StackPanel Grid.Row="1" Classes="setting">
+              <TextBlock Classes="name" Text="Analog speed" />
+              <TextBlock Classes="detail" Text="Slide right to speed up, left to slow down, far left to rewind. Turn off to see WPM." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Grid.Row="1" x:Name="AnalogSwitch" AutomationProperties.Name="Analog speed" />
+            <StackPanel Grid.Row="2" Classes="setting">
               <TextBlock Classes="name" Text="Hold to read" />
               <TextBlock Classes="detail" Text="Hold Play or Space. Turn off to toggle instead." />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" x:Name="HoldSwitch" AutomationProperties.Name="Hold to read" />
-            <StackPanel Grid.Row="1" Classes="setting">
+            <ToggleSwitch Grid.Column="1" Grid.Row="2" x:Name="HoldSwitch" AutomationProperties.Name="Hold to read" />
+            <StackPanel Grid.Row="3" Classes="setting">
               <TextBlock Classes="name" Text="Adaptive timing" />
-              <TextBlock Classes="detail" Text="Vary word times around your average speed." />
+              <TextBlock Classes="detail" Text="Give long words and punctuation more time." />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" Grid.Row="1" x:Name="TimingSwitch" AutomationProperties.Name="Adaptive timing" />
-            <StackPanel Grid.Row="2" Classes="setting">
+            <ToggleSwitch Grid.Column="1" Grid.Row="3" x:Name="TimingSwitch" AutomationProperties.Name="Adaptive timing" />
+            <StackPanel Grid.Row="4" Classes="setting">
               <TextBlock Classes="name" Text="Word definitions" />
               <TextBlock Classes="detail" Text="Tap or hover to send the word and language to the dictionary." />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" Grid.Row="2" x:Name="DefinitionsSwitch" AutomationProperties.Name="Word definitions" />
-            <StackPanel Grid.Row="3" Classes="setting">
+            <ToggleSwitch Grid.Column="1" Grid.Row="4" x:Name="DefinitionsSwitch" AutomationProperties.Name="Word definitions" />
+            <StackPanel Grid.Row="5" Classes="setting">
               <TextBlock Classes="name" Text="Motion cues" />
               <TextBlock Classes="detail" x:Name="MotionHint" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" Grid.Row="3" x:Name="MotionSwitch" AutomationProperties.Name="Motion cues" />
+            <ToggleSwitch Grid.Column="1" Grid.Row="5" x:Name="MotionSwitch" AutomationProperties.Name="Motion cues" />
           </Grid>
           <Grid x:Name="LandscapeSetting" ColumnDefinitions="*,88" ColumnSpacing="10">
             <StackPanel Classes="setting">
@@ -91,7 +101,7 @@
             <TextBlock x:Name="WordPercent" Grid.Column="1" Foreground="{DynamicResource Muted}" />
             <Slider Grid.Row="1" Grid.ColumnSpan="2" x:Name="WordSize" AutomationProperties.Name="Word size"
                     SmallChange="10" LargeChange="20" TickFrequency="10" IsSnapToTickEnabled="True" />
-            <TextBlock Grid.Row="2" Classes="name" Text="Sentence size" />
+            <TextBlock Grid.Row="2" Classes="name" Text="Paused text size" />
             <TextBlock Grid.Row="2" Grid.Column="1" x:Name="SentencePercent" Foreground="{DynamicResource Muted}" />
             <Slider Grid.Row="3" Grid.ColumnSpan="2" x:Name="SentenceSize" AutomationProperties.Name="Sentence size"
                     SmallChange="10" LargeChange="20" TickFrequency="10" IsSnapToTickEnabled="True" />

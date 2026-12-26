@@ -17,16 +17,19 @@ public sealed class ReadingSession(ReadingDocument document)
     public Segment Sentence { get; private set; } = document.SegmentAt(0);
     public bool CanGoNext => Sentence.End < Document.Tokens.Count;
 
-    public TimeSpan Delay(ReaderSettings settings)
+    public TimeSpan Delay(ReaderSettings settings) => Delay(settings.WordsPerMinute, settings.AdaptiveTiming);
+
+    // A drag changes the next dwell, independently of the saved slider position.
+    public TimeSpan Delay(int speed, bool adaptive)
     {
-        if (!settings.AdaptiveTiming) return TimeSpan.FromMilliseconds(60_000d / settings.WordsPerMinute);
+        if (!adaptive) return TimeSpan.FromMilliseconds(60_000d / speed);
         var start = Index / WindowSize * WindowSize;
-        if (_windowStart != start || _windowSpeed != settings.WordsPerMinute)
+        if (_windowStart != start || _windowSpeed != speed)
         {
             var count = Math.Min(WindowSize, Document.Tokens.Count - start);
-            Pacing.Balance(Document, start, _dwells.AsSpan(0, count), settings);
+            Pacing.Balance(Document, start, _dwells.AsSpan(0, count), speed);
             _windowStart = start;
-            _windowSpeed = settings.WordsPerMinute;
+            _windowSpeed = speed;
         }
         return _dwells[Index - start];
     }
@@ -39,10 +42,16 @@ public sealed class ReadingSession(ReadingDocument document)
 
     public void Pause() => Playing = false;
 
-    public void Advance()
+    public void Advance(bool reverse = false)
     {
         if (!Playing) return;
-        if (Index + 1 < Document.Tokens.Count)
+        if (reverse)
+        {
+            if (Index == 0) return;
+            Index--;
+            if (Index < Sentence.Start) Sentence = Document.SegmentAt(Index);
+        }
+        else if (Index + 1 < Document.Tokens.Count)
         {
             Index++;
             if (Index == Sentence.End) Sentence = Document.SegmentAt(Index);
@@ -65,8 +74,10 @@ public sealed class ReadingSession(ReadingDocument document)
         if (CanGoNext) Seek(Sentence.End);
     }
 
-    private void Seek(int index)
+    public void Seek(int index)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Document.Tokens.Count);
         Index = index;
         Sentence = Document.SegmentAt(index);
         Finished = false;

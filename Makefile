@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build build-all run web android apk publish-linux publish-windows publish-web workloads restore test unit integration e2e browser-install browser-e2e bench check format profiles clean
+.PHONY: help build build-all run web android apk preview-apk publish-linux publish-windows publish-web workloads restore test unit integration e2e browser-install browser-e2e bench check format profiles clean
 
 DOTNET ?= dotnet
 CONFIG ?= Debug
@@ -34,6 +34,11 @@ android: ## Run on a connected device or emulator
 
 apk: ## Build a standalone APK including all managed assemblies
 	$(DOTNET) build $(ANDROID) -c $(CONFIG) -p:EmbedAssembliesIntoApk=true $(FLAGS)
+
+preview-apk: ## Build the experimental reader for installation alongside Pace
+	$(DOTNET) build $(ANDROID) -c Release -p:ApplicationId=app.pace.reader.preview -p:ApplicationTitle="Pace Preview" $(FLAGS)
+	mkdir -p artifacts/android
+	cp $(ANDROID)/bin/Release/net11.0-android/app.pace.reader.preview-Signed.apk artifacts/android/Pace-Preview.apk
 
 publish-linux: RID ?= linux-x64
 publish-windows: RID ?= win-x64

@@ -23,6 +23,7 @@ public partial class SettingsView : UserControl
         SpacingSwitch.IsCheckedChanged += (_, _) => UpdatePreview();
         HighlightSwitch.IsCheckedChanged += (_, _) => UpdatePreview();
         TimingSwitch.IsCheckedChanged += (_, _) => DefaultSpeed.Adaptive = TimingSwitch.IsChecked == true;
+        AnalogSwitch.IsCheckedChanged += (_, _) => DefaultSpeed.Analog = AnalogSwitch.IsChecked == true;
     }
 
     public void Configure(bool mobileLayout)
@@ -68,6 +69,8 @@ public partial class SettingsView : UserControl
         SelectTab(false);
         DefaultSpeed.Speed = settings.WordsPerMinute;
         DefaultSpeed.Adaptive = settings.AdaptiveTiming;
+        SeamlessSwitch.IsChecked = settings.SeamlessReading;
+        AnalogSwitch.IsChecked = settings.AnalogSpeed;
         HoldSwitch.IsChecked = settings.HoldToRead;
         TimingSwitch.IsChecked = settings.AdaptiveTiming;
         HighlightSwitch.IsChecked = settings.HighlightFocus;
@@ -87,6 +90,8 @@ public partial class SettingsView : UserControl
     private void Save(object? sender, RoutedEventArgs e) => Saved?.Invoke(new()
     {
         WordsPerMinute = DefaultSpeed.Speed,
+        SeamlessReading = SeamlessSwitch.IsChecked == true,
+        AnalogSpeed = AnalogSwitch.IsChecked == true,
         HoldToRead = HoldSwitch.IsChecked == true,
         AdaptiveTiming = TimingSwitch.IsChecked == true,
         HighlightFocus = HighlightSwitch.IsChecked == true,

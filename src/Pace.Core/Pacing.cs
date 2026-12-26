@@ -47,8 +47,11 @@ public static class Pacing
     public static TimeSpan Duration(ReadOnlySpan<char> text, TokenKind kind, bool segmentEnd, ReaderSettings settings)
     {
         var beat = 60_000d / settings.WordsPerMinute;
-        if (!settings.AdaptiveTiming) return TimeSpan.FromMilliseconds(beat);
+        return settings.AdaptiveTiming ? AdaptiveDuration(text, kind, segmentEnd, beat) : TimeSpan.FromMilliseconds(beat);
+    }
 
+    private static TimeSpan AdaptiveDuration(ReadOnlySpan<char> text, TokenKind kind, bool segmentEnd, double beat)
+    {
         var word = ReadingDocument.WithoutClosers(text);
         var length = 0;
         if (word.Length > 6)
@@ -71,8 +74,9 @@ public static class Pacing
         return TimeSpan.FromMilliseconds(beat * weight + pause);
     }
 
-    internal static void Balance(ReadingDocument document, int start, Span<TimeSpan> dwells, ReaderSettings settings)
+    internal static void Balance(ReadingDocument document, int start, Span<TimeSpan> dwells, int speed)
     {
+        var beat = 60_000d / speed;
         long total = 0;
         var end = start;
         for (var i = 0; i < dwells.Length; i++)
@@ -80,13 +84,13 @@ public static class Pacing
             var index = start + i;
             if (index == end) end = document.SegmentAt(index).End;
             var token = document.Tokens[index];
-            dwells[i] = Duration(document.AsSpan(token), token.Kind, index + 1 == end, settings);
+            dwells[i] = AdaptiveDuration(document.AsSpan(token), token.Kind, index + 1 == end, beat);
             total += dwells[i].Ticks;
         }
 
         // The UI timer has millisecond precision. Round cumulative boundaries so
         // fractional milliseconds don't accumulate, even at the fastest setting.
-        var budget = 60_000d * dwells.Length / settings.WordsPerMinute;
+        var budget = beat * dwells.Length;
         long elapsed = 0;
         var previous = 0;
         foreach (ref var dwell in dwells)

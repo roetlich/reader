@@ -322,8 +322,10 @@ public partial class MainView : UserControl
     {
         _settings = settings;
         Application.Current!.RequestedThemeVariant = settings.DarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
-        HeaderSpeedText.Text = settings.AdaptiveTiming ? $"{settings.WordsPerMinute} WPM average" : $"{settings.WordsPerMinute} WPM";
-        AutomationProperties.SetName(HeaderSpeed, settings.AdaptiveTiming ? "Average reading speed" : "Reading speed");
+        HeaderSpeedText.Text = settings.AnalogSpeed ? "Base pace" : settings.AdaptiveTiming
+            ? $"{settings.WordsPerMinute} WPM average" : $"{settings.WordsPerMinute} WPM";
+        AutomationProperties.SetName(HeaderSpeed, settings.AnalogSpeed ? "Base pace" :
+            settings.AdaptiveTiming ? "Average reading speed" : "Reading speed");
         Reader.ApplySettings(settings);
     }
 

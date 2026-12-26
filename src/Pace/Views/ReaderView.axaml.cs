@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -16,8 +15,7 @@ public partial class ReaderView : UserControl
     private ReaderSettings _settings = new();
     private ReadingSession? _session;
     private int _shownIndex = -1;
-    private bool _spaceHeld;
-    private IPointer? _heldPointer;
+    private bool _showingPage;
     private readonly Action _beginDwell;
     public IMotionSource? Motion { get; set; }
     public bool MobileLayout { get; set; }
@@ -28,6 +26,11 @@ public partial class ReaderView : UserControl
     public ReaderView()
     {
         InitializeComponent();
+        ConnectInput();
+        Speed.Speed = _settings.WordsPerMinute;
+        Speed.Analog = _settings.AnalogSpeed;
+        Passage.ApplySettings(_settings);
+        UpdatePageHint();
         _beginDwell = BeginDwell;
         SizeChanged += (_, _) => Resize();
         Stage.SizeChanged += (_, _) => SizeWordBox();
@@ -40,28 +43,39 @@ public partial class ReaderView : UserControl
                 Pause();
                 return;
             }
-            _session?.Advance();
+            _session?.Advance(reverse: _dragPace?.Reverse == true);
             Refresh();
         };
         Speed.SpeedChanged += speed =>
         {
             if (speed != _settings.WordsPerMinute) SpeedChanged?.Invoke(speed);
         };
-        PlayButton.AddHandler(PointerPressedEvent, PlayPressed, RoutingStrategies.Tunnel);
-        PlayButton.AddHandler(PointerReleasedEvent, PlayReleased, RoutingStrategies.Tunnel);
-        PlayButton.PointerCaptureLost += (_, e) => Release(e.Pointer);
     }
 
     public void ApplySettings(ReaderSettings settings)
     {
         var speedOnly = _settings with { WordsPerMinute = settings.WordsPerMinute } == settings;
+        var switchMode = _settings.SeamlessReading != settings.SeamlessReading;
+        if (!speedOnly) Pause();
         _settings = settings;
         Speed.Speed = settings.WordsPerMinute;
         Speed.Adaptive = settings.AdaptiveTiming;
+        Speed.Analog = settings.AnalogSpeed;
         if (speedOnly) return;
+        if (switchMode)
+        {
+            ClearSentence();
+            Passage.Load(settings.SeamlessReading ? _session?.Document : null);
+        }
+        Page.IsVisible = settings.SeamlessReading;
+        Passage.ApplySettings(settings);
+        UpdatePageHint();
         CurrentWord.Typography = new(settings);
         Resize();
-        ShowPlayState();
+        // Reflow anchors the line the reader is browsing, which can be far
+        // from the highlighted playback position. Only a mode switch seeks it.
+        if (switchMode) Refresh();
+        else ShowPlayState();
     }
 
     public void Load(ReadingDocument? document)
@@ -71,8 +85,14 @@ public partial class ReaderView : UserControl
         ClearSentence();
         _shownIndex = -1;
         _session = document is null ? null : new(document);
+        Passage.Load(_settings.SeamlessReading ? document : null);
         if (document is not null) Dots.NewDocument();
         Refresh();
+    }
+
+    private void UpdatePageHint()
+    {
+        PageHint.Text = _settings.AnalogSpeed ? "Hold a word to read · Slide to adjust pace" : "Hold a word to read · Release to return";
     }
 
     private void Resize()
@@ -86,6 +106,7 @@ public partial class ReaderView : UserControl
         ControlsPanel.Spacing = Bounds.Height < 440 ? 4 : 14;
         Playback.ColumnSpacing = side || Bounds.Width < 365 ? 4 : 14;
         PlayLabel.IsVisible = !side;
+        PageHint.IsVisible = Bounds.Height > 355;
         PlayButton.FontSize = Bounds.Width < 355 ? 14 : 16;
 
         // Use the full reading column, including on tablets and wide desktop windows.
@@ -99,7 +120,7 @@ public partial class ReaderView : UserControl
         ContextText.LineHeight = ContextText.FontSize * (_settings.WideSpacing ? 1.8 : 1.55);
         ContextText.LetterSpacing = CurrentWord.Typography.Tracking(ContextText.FontSize);
         SizeWordBox();
-        if (_session is { Playing: false }) ShowSentence(reflow: true);
+        if (!_settings.SeamlessReading && _session is { Playing: false }) ShowSentence(reflow: true);
     }
 
     private void SizeWordBox()
@@ -122,48 +143,9 @@ public partial class ReaderView : UserControl
         DefinitionCard.MaxHeight = compact ? Math.Max(112, Math.Floor(stageHeight * 0.36)) : 300;
     }
 
-    public void SpaceDown()
-    {
-        if (_spaceHeld || _session is null) return;
-        _spaceHeld = true;
-        if (_settings.HoldToRead) Start();
-        else Toggle();
-    }
-
-    public void SpaceUp()
-    {
-        if (!_spaceHeld) return;
-        _spaceHeld = false;
-        if (_settings.HoldToRead && _heldPointer is null) Pause();
-    }
-
-    private void PlayPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!_settings.HoldToRead || _heldPointer is not null || !e.GetCurrentPoint(PlayButton).Properties.IsLeftButtonPressed) return;
-        _heldPointer = e.Pointer;
-        e.Pointer.Capture(PlayButton);
-        e.Handled = true;
-        Start();
-    }
-
-    private void PlayReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (e.Pointer != _heldPointer) return;
-        Release(e.Pointer);
-        e.Pointer.Capture(null);
-        e.Handled = true;
-    }
-
-    private void Release(IPointer pointer)
-    {
-        if (pointer != _heldPointer) return;
-        _heldPointer = null;
-        if (!_spaceHeld) Pause();
-    }
-
     private void TogglePlay(object? sender, RoutedEventArgs e)
     {
-        if (!_settings.HoldToRead) Toggle();
+        if (!_settings.HoldToRead && _heldPointer is null) Toggle();
     }
 
     private void Toggle()
@@ -186,9 +168,7 @@ public partial class ReaderView : UserControl
     public void Pause()
     {
         _spaceHeld = false;
-        var pointer = _heldPointer;
-        _heldPointer = null;
-        pointer?.Capture(null);
+        CancelPress();
         if (_session is not { Playing: true })
         {
             DismissDefinition();
@@ -204,6 +184,8 @@ public partial class ReaderView : UserControl
     public void Jump(bool forward)
     {
         if (_session is null) return;
+        CancelPress();
+        _session.Pause();
         if (forward) _session.Next();
         else _session.Previous();
         Refresh();
@@ -215,6 +197,16 @@ public partial class ReaderView : UserControl
         DismissDefinition();
         Dots.Listen(_settings.MotionCues && _session is { Playing: true } ? Motion : null, CurrentWord.Typography.Colors);
         if (_session is null) return;
+        var page = _settings.SeamlessReading && !_session.Playing;
+        if (page != _showingPage)
+        {
+            _showingPage = page;
+            // Keep the scroller laid out behind playback. Releasing a hold can
+            // then reveal the exact same lines without rebuilding the page.
+            Page.Opacity = page ? 1 : 0;
+            Page.IsHitTestVisible = page;
+            CurrentWord.IsVisible = !page;
+        }
         // Play/pause needs a fresh render acknowledgement even at the same index,
         // but neither the text nor the progress counter has changed in that case.
         var moved = _session.Index != _shownIndex;
@@ -228,17 +220,20 @@ public partial class ReaderView : UserControl
             NextButton.IsEnabled = _session.CanGoNext;
         }
         ShowPlayState();
-        ContextArea.IsVisible = !_session.Playing;
-        if (!_session.Playing) ShowSentence();
+        ContextArea.IsVisible = !_settings.SeamlessReading && !_session.Playing;
+        if (_session.Playing) return;
+        if (_session.Finished) CancelPress();
+        if (page) Passage.ShowPosition(_session.Index);
+        else ShowSentence();
     }
 
     private void BeginDwell()
     {
         if (_session is not { Playing: true }) return;
         // A fresh one-shot dwell for each rendered word. No catch-up or advancement on elapsed time alone.
-        var speed = Speed.Speed;
-        var timing = speed == _settings.WordsPerMinute ? _settings : _settings with { WordsPerMinute = speed };
-        _clock.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(_session.Delay(timing).TotalMilliseconds));
+        var delay = _session.Delay(_dragPace?.WordsPerMinute ?? Speed.Speed,
+            _settings.AdaptiveTiming && _dragPace?.Reverse != true);
+        _clock.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds));
         _clock.Start();
     }
 
@@ -246,7 +241,7 @@ public partial class ReaderView : UserControl
     {
         var playing = _session?.Playing == true;
         var finished = _session?.Finished == true;
-        var label = playing ? (_settings.HoldToRead ? "Release to pause" : "Pause")
+        var label = playing ? (_settings.HoldToRead || _pauseOnRelease ? "Release to pause" : "Pause")
             : finished ? (_settings.HoldToRead ? "Hold to replay" : "Replay")
             : _settings.HoldToRead ? "Hold to read" : "Play";
         if (PlayLabel.Text == label) return;

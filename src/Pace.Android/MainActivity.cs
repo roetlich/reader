@@ -25,7 +25,7 @@ public sealed class PaceApplication(nint handle, JniHandleOwnership ownership)
     }
 }
 
-[Activity(Label = "Pace", Theme = "@style/PaceTheme", Icon = "@drawable/icon", MainLauncher = true,
+[Activity(Theme = "@style/PaceTheme", Icon = "@drawable/icon", MainLauncher = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public sealed class MainActivity : AvaloniaMainActivity
 {

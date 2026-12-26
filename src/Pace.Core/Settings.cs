@@ -18,7 +18,9 @@ public sealed record ReaderSettings(
     int WordScale = 100,
     int SentenceScale = 100,
     bool WideSpacing = false,
-    bool DarkTheme = false)
+    bool DarkTheme = false,
+    bool SeamlessReading = true,
+    bool AnalogSpeed = true)
 {
     public const int MinSpeed = 75;
     public const int MaxSpeed = 750;

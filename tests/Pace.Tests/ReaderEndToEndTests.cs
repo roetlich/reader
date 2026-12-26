@@ -23,8 +23,10 @@ public static class TestApp
 }
 
 [Trait("Category", "e2e")]
-public sealed class ReaderEndToEndTests
+public sealed partial class ReaderEndToEndTests
 {
+    private static readonly ReaderSettings Classic = new(SeamlessReading: false, AnalogSpeed: false);
+
     [AvaloniaFact]
     public async Task PasteHoldReleaseAwayFromButtonAndJumpWithTouchAndSpace()
     {
@@ -63,7 +65,7 @@ public sealed class ReaderEndToEndTests
     public void OpeningSettingsWhilePlayingPausesAndCancelDiscardsChanges()
     {
         var settings = new MemorySettings();
-        settings.Save(new(HoldToRead: false, WordsPerMinute: 170));
+        settings.Save(Classic with { HoldToRead = false, WordsPerMinute = 170 });
         using var app = new ReaderWindow(settings);
         app.Tap("SampleButton");
         app.Tap("PlayButton");
@@ -326,7 +328,7 @@ public sealed class ReaderEndToEndTests
     public void DesktopZoomEnlargesRenderedWordsAndKeepsTheirAnchorDuringReading()
     {
         var settings = new MemorySettings();
-        settings.Save(new(WordScale: 150, LandscapeControls: ControlSide.Left));
+        settings.Save(Classic with { WordScale = 150, LandscapeControls = ControlSide.Left });
         using var app = new ReaderWindow(settings, 1200, 860);
         app.Tap("SampleButton");
         var originalSize = app.FocusInk().Height;
@@ -373,7 +375,7 @@ public sealed class ReaderEndToEndTests
         var baseline = app.FocusInk().Bottom;
         for (var zoom = ReaderSettings.MinScale; zoom <= ReaderSettings.MaxScale; zoom += 10)
         {
-            reader.ApplySettings(new(WordScale: zoom));
+            reader.ApplySettings(Classic with { WordScale = zoom });
             var normal = app.FocusInk();
             Assert.Equal(baseline, normal.Bottom);
             reader.Jump(true);
@@ -415,7 +417,7 @@ public sealed class ReaderEndToEndTests
     public async Task ZoomExpandsTheGuidesAroundOneScreenBaseline(int width, int height, bool mobile, ReaderFont font, int zoom)
     {
         var settings = new MemorySettings();
-        settings.Save(new(Font: font, WideSpacing: font == ReaderFont.OpenDyslexic));
+        settings.Save(Classic with { Font = font, WideSpacing = font == ReaderFont.OpenDyslexic });
         using var app = new ReaderWindow(settings, width, height, mobileLayout: mobile);
         // Each paragraph focuses a flat-bottomed x. Tall accents and descenders fit
         // in the available space; only the final paragraph needs to shrink.
@@ -466,7 +468,7 @@ public sealed class ReaderEndToEndTests
     [InlineData(900, 600, ReaderFont.OpenDyslexic)]
     public void ShortWindowsKeepTheBaselineAndRoomForThePausedLine(int width, int height, ReaderFont font)
     {
-        var settings = new ReaderSettings(Font: font, WideSpacing: font == ReaderFont.OpenDyslexic);
+        var settings = Classic with { Font = font, WideSpacing = font == ReaderFont.OpenDyslexic };
         using var app = new ReaderWindow(width: width, height: height);
         app.Tap("SampleButton");
         var reader = app.Get<ReaderView>("Reader");
@@ -510,7 +512,7 @@ public sealed class ReaderEndToEndTests
         foreach (var side in new[] { ControlSide.Left, ControlSide.Right })
         {
             var store = new MemorySettings();
-            store.Save(new(LandscapeControls: side, Font: ReaderFont.OpenDyslexic, WideSpacing: true));
+            store.Save(Classic with { LandscapeControls = side, Font = ReaderFont.OpenDyslexic, WideSpacing = true });
             using var app = new ReaderWindow(store, 812, 375, mobileLayout: true);
             app.Tap("SampleButton");
             var button = app.Center("PlayButton");
@@ -533,11 +535,11 @@ public sealed class ReaderEndToEndTests
         Assert.Equal("  return answer;", app.Sentence);
         app.Tap("NextButton");
         Assert.Equal("Now back to prose.", app.Sentence);
-        reader.ApplySettings(new(WideSpacing: true));
+        reader.ApplySettings(Classic with { WideSpacing = true });
         Assert.Equal("Now back to prose.", app.Sentence);
         app.Tap("PreviousButton");
         Assert.Equal("  return answer;", app.Sentence);
-        reader.ApplySettings(new());
+        reader.ApplySettings(Classic);
         app.Tap("PreviousButton");
         reader.Load(new("A replacement.", "next"));
         Assert.Equal("A replacement.", app.Sentence);
@@ -666,10 +668,12 @@ public sealed class ReaderEndToEndTests
         private CancellationToken _token;
         public bool Cancelled => _token.IsCancellationRequested;
         public int Calls { get; private set; }
+        public string? Path { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
+            Path = request.RequestUri?.AbsolutePath;
             _response = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _token = cancellationToken;
             return _response.Task;
@@ -719,7 +723,7 @@ public sealed class ReaderEndToEndTests
     public void ColoredCuesHoldTheirPositionsAcrossPausesAndStayOutsideTheZoomedGuides(int width, int height, bool dark)
     {
         var store = new MemorySettings();
-        store.Save(new(MotionCues: true, WordScale: 150, DarkTheme: dark));
+        store.Save(Classic with { MotionCues = true, WordScale = 150, DarkTheme = dark });
         var sensor = new TestSensor();
         using var app = new ReaderWindow(store, width, height, sensor, mobileLayout: true);
         app.Tap("SampleButton");
@@ -787,6 +791,10 @@ public sealed class ReaderEndToEndTests
     private sealed class MemorySettings : SettingsStore
     {
         private string? _json;
+        public MemorySettings(bool useDefaults = false)
+        {
+            if (!useDefaults) Save(Classic);
+        }
         public int Writes { get; private set; }
         protected override string? Read() => _json;
         protected override void Write(string json)

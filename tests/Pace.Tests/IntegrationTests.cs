@@ -24,7 +24,15 @@ public sealed class IntegrationTests
             Assert.Equal(expected, store.Load());
             File.WriteAllText(file, """{"wordsPerMinute":240}""");
             Assert.Equal(250, store.Load().WordsPerMinute);
-            var next = expected with { HoldToRead = false, MotionCues = true, Font = ReaderFont.OpenDyslexic, WordScale = 130 };
+            var next = expected with
+            {
+                HoldToRead = false,
+                MotionCues = true,
+                Font = ReaderFont.OpenDyslexic,
+                WordScale = 130,
+                SeamlessReading = false,
+                AnalogSpeed = false
+            };
             Assert.True(store.Save(next));
             Assert.Equal(next, new FileSettingsStore(root.FullName).Load());
             File.WriteAllText(file, "{broken");

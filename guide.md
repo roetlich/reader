@@ -4,7 +4,7 @@ A one-word reader for Linux, Windows, Android and the browser (WebAssembly), bui
 
 ## Start reading
 
-Open [Pace in your browser](https://roetlich.github.io/reader/) or run it locally.
+The `experiment/seamless-reading` branch starts with **Seamless reading** and **Analog speed** enabled. Run this branch locally with `make run` or `make web`, or install the side-by-side Android build from `make preview-apk`. The [public browser app](https://roetlich.github.io/reader/) follows `main`.
 
 With the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and GNU Make:
 
@@ -18,13 +18,21 @@ Choose **Try a sample**, **Open link**, **Open file** or **Paste text**. You can
 
 Long pastes open in editable parts so you can start reviewing the first lines right away. Use the arrows to move between parts, then **Read all parts** to read them as one document. Canceling an import keeps your place in the previous document.
 
+### Try the reading gestures
+
+Open **Try a sample**. Hold “water” in the second paragraph. The page switches to one word at a time, starting there. Release anywhere to see the page again with your current word highlighted. You can scroll vertically, hold another word, or resume from the highlight with **Play** or **Space**.
+
+While holding a word or Play, slide **right** to go faster, **left** to go slower or **far left** to rewind one word at a time. The small bars beside the pace label show how far you've moved. Return to the starting point to resume at the base pace. Sliding never changes the stored slider setting. In toggle mode, drag Play to adjust the speed temporarily; playback continues on release. Holding a word always returns to the page on release.
+
+Under **Settings → Reading**, turn off **Analog speed** for a numerical WPM readout and fixed slider control. Turn off **Seamless reading** to show the focal word and a sentence excerpt when paused. These preferences are independent.
+
 | Control | Behavior |
 | --- | --- |
 | Play or **Space** | Hold to read. Release to pause on the current word. Turn off **Hold to read** to toggle instead. At the end, play again to restart. |
 | Previous or **←** | Restart this sentence or source line. From its first word, go back one sentence or line. |
 | Next or **→** | Pause at the start of the next sentence or source line. |
 | Speed slider or **− / +** | Set 75–750 WPM in steps of 25. On mobile in landscape the controls sit on the chosen side. Desktop playback controls stay at the bottom. |
-| Tap or hover | Look up the main word or a word in the paused excerpt. Tapping the playing word pauses first. The card shows progress while the definition loads. Close it or resume reading to cancel. |
+| Tap or hover | Look up a word on the page, in the paused excerpt or in focus. Tapping the playing word pauses first. With definitions off, a quick tap on the page moves the highlighted position. |
 | **Ctrl+O**, **Ctrl+L**, **Ctrl+V** | Open a file, open a link, or preview the clipboard. Some browser shortcuts are reserved by the browser. |
 | **Enter** in a link field, **Ctrl+Enter** in the text editor, **Esc** | Open the link, accept pasted text, or dismiss a dialog / close the document. |
 
@@ -47,7 +55,7 @@ Extraction is best effort. Pages that require sign-in or JavaScript, unsupported
 
 ## Settings and privacy
 
-Use the top-right gear. **Appearance → Word size** ranges from 80–300% on desktop and 80–150% on mobile. The guides expand with zoom to use the available space. The focus letter stays aligned horizontally, and the baseline stays fixed when you change zoom or a long word shrinks to fit. The paused sentence has a separate 80–150% slider. Preview Inter, Lexend or OpenDyslexic, wider spacing, the focus letter and the dark theme. **Reading** controls playback, timing, dictionary access and motion cues. The left/right landscape setting appears only on mobile. Settings are stored as JSON:
+Use the top-right gear. **Appearance → Word size** ranges from 80–300% on desktop and 80–150% on mobile. The guides expand with zoom to use the available space. The focus letter stays aligned horizontally, and the baseline stays fixed when you change zoom or a long word shrinks to fit. **Paused text size** adjusts the page and the sentence excerpt independently of the focus word, from 80–150%. Preview Inter, Lexend or OpenDyslexic, wider spacing, the focus letter and the dark theme. **Reading** controls playback, timing, dictionary access and motion cues. The left/right landscape setting appears only on mobile. Settings are stored as JSON:
 
 - **Linux:** `$XDG_CONFIG_HOME/pace/settings.json`, normally `~/.config/pace/settings.json`. The first run creates it. Edit between launches. Comments and trailing commas are accepted; invalid JSON falls back to defaults. Writes replace the file atomically.
 - **Windows:** `%APPDATA%\pace\settings.json` by default.
@@ -67,7 +75,9 @@ Use the top-right gear. **Appearance → Word size** ranges from 80–300% on de
   "wordScale": 100,
   "sentenceScale": 100,
   "wideSpacing": false,
-  "darkTheme": false
+  "darkTheme": false,
+  "seamlessReading": true,
+  "analogSpeed": true
 }
 ```
 
@@ -95,6 +105,7 @@ Run `make help` for the complete list. `CONFIG` defaults to `Debug`. Pass extra 
 | `make publish-web` | In `artifacts/web/`, run `dotnet Pace.Web.dll` with the ASP.NET Core 11 runtime for the app and Stanford endpoint. For static-only hosting, serve `wwwroot/` over HTTP(S), including `.wasm` as `application/wasm` and `.dat` as `application/octet-stream`. Serve `.br`/`.gz` variants with matching `Content-Encoding` when available. |
 | `make android` | `dotnet workload install android`, JDK 21, Android SDK `platforms;android-37.0`, `build-tools;37.0.0`, `platform-tools`, `JAVA_HOME` and `ANDROID_HOME`. Runs on an attached device or emulator. Minimum API 24. |
 | `make apk CONFIG=Release` | Builds `src/Pace.Android/bin/Release/net11.0-android/app.pace.reader-Signed.apk` for local installation. Use your own signing configuration for distribution. |
+| `make preview-apk` | Builds `artifacts/android/Pace-Preview.apk` as **Pace Preview** (`app.pace.reader.preview`) with its own settings, so you can keep the usual app installed. |
 | `make workloads` / `make check` | Install both optional .NET workloads / build the entire solution and run its tests. |
 | `make test` | All xUnit tests. `make unit`, `make integration` and `make e2e` select individual suites. E2E drives the real Avalonia controls with Skia in a headless window. No emulator, display server, API key or live dictionary required. |
 | `make browser-install` / `make browser-e2e` | Optional Playwright Chromium installation / test the published WebAssembly build on a temporary loopback server. An existing Chromium can be selected with `CHROMIUM_PATH`. On NixOS set `PLAYWRIGHT_NODEJS_PATH` to a native Node executable as well. |

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -113,6 +114,7 @@ public partial class ReaderView
     private int? HitWord(object? target, Point point)
     {
         if (_session is null) return null;
+        if (target == Passage) return Passage.HitWord(point);
         if (target == CurrentWord) return CurrentWord.WordBounds.Contains(point) ? _session.Index : null;
         var hit = ContextText.TextLayout.HitTestPoint(point);
         if (!hit.IsInside) return null;
@@ -135,7 +137,8 @@ public partial class ReaderView
 
     private void WordHovered(object? sender, PointerEventArgs e)
     {
-        if (!_settings.Definitions || e.Pointer.Type != PointerType.Mouse || _session is not { Playing: false }) return;
+        if (!_settings.Definitions || e.Pointer.Type != PointerType.Mouse || _session is not { Playing: false } ||
+            _candidate is not null || e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var index = HitWord(sender, e.GetPosition((Visual?)sender));
         if (index == _requested) return;
         if (index.HasValue) Request(index.Value, true);
@@ -156,7 +159,13 @@ public partial class ReaderView
         _hovering = hover;
         var document = _session.Document;
         var token = document.Tokens[index];
-        var sentence = _session.Sentence;
+        var sentence = document.SegmentAt(index);
+        if (_showingPage)
+        {
+            Grid.SetRowSpan(DefinitionCard, 3);
+            DefinitionCard.VerticalAlignment = Passage.WordBounds(index)?.Center.Y < Passage.Bounds.Height / 2
+                ? Avalonia.Layout.VerticalAlignment.Bottom : Avalonia.Layout.VerticalAlignment.Top;
+        }
         using var request = _pending = new CancellationTokenSource();
         try
         {

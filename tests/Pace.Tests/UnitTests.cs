@@ -101,6 +101,34 @@ public sealed class UnitTests
     }
 
     [Fact]
+    public void StartingAtAnArbitraryWordAndReversingKeepsTheCorrectSentenceAndLine()
+    {
+        var reader = new ReadingSession(new("The river.\n```cs\nvar x = 5;\n```\nAnother beautiful day.", "notes"));
+        reader.Seek(reader.Document.Tokens.Count - 2);
+        Assert.Equal("beautiful", reader.CurrentText.ToString());
+        Assert.Equal("Another beautiful day.", reader.Document.TextOf(reader.Sentence));
+        reader.Play();
+        reader.Advance(reverse: true);
+        Assert.Equal("Another", reader.CurrentText.ToString());
+        reader.Advance(reverse: true);
+        Assert.Equal(";", reader.CurrentText.ToString());
+        Assert.Equal("var x = 5;", reader.Document.TextOf(reader.Sentence));
+        reader.Advance();
+        Assert.Equal("Another", reader.CurrentText.ToString());
+        reader.Seek(0);
+        Assert.False(reader.Playing);
+        reader.Play();
+        reader.Advance(reverse: true);
+        Assert.Equal(0, reader.Index);
+        Assert.False(reader.Finished);
+        reader.Advance();
+        Assert.Equal("river.", reader.CurrentText.ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => reader.Seek(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => reader.Seek(reader.Document.Tokens.Count));
+        Assert.Equal(1, reader.Index);
+    }
+
+    [Fact]
     public void ExcerptsRetainTheCurrentWordAndNeverLeakTheNextSentence()
     {
         var document = new ReadingDocument("Before. One two three four five six seven eight. After.", "text");
