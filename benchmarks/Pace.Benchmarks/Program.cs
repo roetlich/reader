@@ -2,11 +2,16 @@ using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Running;
 using Pace.Core;
 using Pace.Views;
 
-BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+// The regular suite is self-contained. Opt in to the external corpus separately.
+var config = DefaultConfig.Instance.AddFilter(new SimpleFilter(b =>
+    b.Descriptor.Type != typeof(PhraseBenchmarks) || PhraseBenchmarks.Corpora is not null));
+BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config);
 
 [MemoryDiagnoser]
 public class ReaderBenchmarks

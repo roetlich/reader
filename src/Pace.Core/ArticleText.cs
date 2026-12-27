@@ -11,8 +11,10 @@ using Markdig;
 namespace Pace.Core;
 
 // Parse inert markup only. No browsing context, resource loader, script engine or web view.
-internal sealed partial class ArticleText(bool fragment, CancellationToken cancellation)
+internal sealed partial class ArticleText(bool fragment, CancellationToken cancellation, HashSet<string>? labels = null)
 {
+    private const int MaxLabels = 1024;
+    private readonly List<(int Start, int Length)>? _anchors = labels is null ? null : [];
     private readonly StringBuilder _text = new();
     private readonly StringBuilder _block = new();
     private bool _hasPlainText, _pendingSpace;
@@ -83,11 +85,14 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
             .ConfigureAwait(false);
     }
 
-    public static async ValueTask<(string Text, string Title)> PageAsync(string html, Uri url, CancellationToken cancellation)
+    public static async ValueTask<(string Text, string Title, HashSet<string>? Labels)> PageAsync(
+        string html, Uri url, CancellationToken cancellation)
     {
         using var doc = await ParseAsync(html, cancellation).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
-        var reader = new ArticleText(false, cancellation);
+        var labels = url.Host.EndsWith(".wikipedia.org", StringComparison.Ordinal)
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
+        var reader = new ArticleText(false, cancellation, labels);
         var body = doc.Body ?? throw Unreadable();
         IElement root;
         if (url.Host == "plato.stanford.edu" && doc.GetElementById("main-text") is { } entry)
@@ -109,7 +114,7 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
         reader.Read(root);
         var text = reader._text.ToString();
         if (!reader._hasBody || text.Length < 600 && Interstitial().IsMatch(text)) throw Unreadable();
-        return (text, title.Length == 0 ? url.Host : title);
+        return (text, title.Length == 0 ? url.Host : title, labels);
     }
 
     private static InvalidDataException Unreadable() =>
@@ -201,7 +206,10 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
         var block = heading || tag is "p" or "div" or "section" or "article" or "br" or "hr" or
             "li" or "dt" or "dd" or "tr" or "td" or "th";
         if (block) Flush();
-        link |= tag == "a" && element.HasAttribute("href");
+        var anchor = tag == "a" && element.HasAttribute("href");
+        var blockStart = _text.Length;
+        var start = _block.Length;
+        link |= anchor;
         foreach (var child in element.ChildNodes)
         {
             if (child is IElement nested) Visit(nested, link);
@@ -211,6 +219,11 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
                 Append(value, link);
             }
         }
+        // Capture the visible, whitespace-folded label, including inline markup. A
+        // delayed space from just before the link can contribute one extra character.
+        if (anchor && _anchors is { Count: < MaxLabels } && labels!.Count < MaxLabels && blockStart == _text.Length &&
+            _block.Length - start is > 0 and <= PhraseGrouper.MaxCharacters + 1)
+            _anchors.Add((start, _block.Length - start));
         if (block) Flush(heading);
     }
 
@@ -244,6 +257,21 @@ internal sealed partial class ArticleText(bool fragment, CancellationToken cance
     {
         if (_block.Length == 0) return;
         var line = _block.ToString();
+        if (_anchors is { Count: > 0 })
+        {
+            // Commit only labels in retained prose, never link-only menus or skipped sections.
+            if (!heading && _hasPlainText)
+            {
+                var lookup = labels!.GetAlternateLookup<ReadOnlySpan<char>>();
+                foreach (var (start, length) in _anchors)
+                {
+                    if (labels.Count == MaxLabels) break;
+                    var label = line.AsSpan(start, length).Trim();
+                    if (label.Length <= PhraseGrouper.MaxCharacters && label.Count(' ') is 1 or 2) lookup.Add(label);
+                }
+            }
+            _anchors.Clear();
+        }
         if (heading && !fragment) line = HeadingNumber().Replace(line, "");
         // Link-only lists are usually navigation, contents, share tools or related pages.
         if (line.Length > 0 && (heading || _hasPlainText))

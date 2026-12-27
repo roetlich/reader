@@ -170,6 +170,10 @@ public sealed class UnitTests
     [InlineData("aa\u0301a", "a\u0301")]
     [InlineData("👩‍🚀", "👩‍🚀")]
     [InlineData("coöperate", "p")]
+    [InlineData("New York", "Y")]
+    [InlineData("Dr. Li", "L")]
+    [InlineData("3\u202f°C", "C")]
+    [InlineData("New Y\u0301ork", "Y\u0301")]
     [InlineData("👋my", "m")]
     [InlineData("→", "→")]
     public void AnchorAlwaysSelectsAnIntactTextElement(string text, string expected) =>

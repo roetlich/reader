@@ -131,6 +131,7 @@ public partial class ReaderView
         if (pace == _dragPace) return;
         _dragPace = pace;
         Speed.ShowDrag(pace);
+        if (pace.Reverse && _session?.BeginRewind() == true) Refresh();
     }
 
     private void EndPress(object? sender, PointerReleasedEventArgs e)

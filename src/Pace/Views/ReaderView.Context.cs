@@ -115,11 +115,23 @@ public partial class ReaderView
     {
         if (_session is null) return null;
         if (target == Passage) return Passage.HitWord(point);
-        if (target == CurrentWord) return CurrentWord.WordBounds.Contains(point) ? _session.Index : null;
-        var hit = ContextText.TextLayout.HitTestPoint(point);
-        if (!hit.IsInside) return null;
-        var offset = hit.CharacterHit.FirstCharacterIndex + _contextOffset;
-        for (var i = _excerpt.Start; i < _excerpt.End; i++)
+        int offset;
+        Segment range;
+        if (target == CurrentWord)
+        {
+            if (_session.Frame.Count == 1) return CurrentWord.WordBounds.Contains(point) ? _session.Index : null;
+            if (CurrentWord.HitCharacter(point) is not { } character) return null;
+            offset = _session.Current.Offset + character;
+            range = _session.Frame;
+        }
+        else
+        {
+            var hit = ContextText.TextLayout.HitTestPoint(point);
+            if (!hit.IsInside) return null;
+            offset = hit.CharacterHit.FirstCharacterIndex + _contextOffset;
+            range = _excerpt;
+        }
+        for (var i = range.Start; i < range.End; i++)
         {
             var word = _session.Document.Tokens[i];
             if (word.Offset <= offset && offset < word.End) return i;
@@ -129,10 +141,10 @@ public partial class ReaderView
 
     private void WordTapped(object? sender, TappedEventArgs e)
     {
-        if (!_settings.Definitions || _session is null) return;
+        if (_session is null || !_settings.Definitions && _session.Frame.Count == 1) return;
         if (HitWord(sender, e.GetPosition((Visual?)sender)) is not { } index) return;
-        if (_session.Playing) Pause();
-        Request(index, false);
+        if (_session.Playing) PauseAt(index);
+        if (_settings.Definitions) Request(index, false);
     }
 
     private void WordHovered(object? sender, PointerEventArgs e)

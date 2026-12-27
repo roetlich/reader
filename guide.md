@@ -1,10 +1,10 @@
 # Pace guide
 
-A one-word reader for Linux, Windows, Android and the browser (WebAssembly), built with .NET 11, C# 15 and Avalonia 12.2.2. The desktop, mobile and web hosts share the same reader and playback logic.
+Pace shows one word at a time by default on Linux, Windows, Android and the browser (WebAssembly). Built with .NET 11, C# 15 and Avalonia 12.2.2, the desktop, mobile and web hosts share the same reader and playback logic.
 
 ## Start reading
 
-The `experiment/seamless-reading` branch starts with **Seamless reading** and **Analog speed** enabled. Run this branch locally with `make run` or `make web`, or install the side-by-side Android build from `make preview-apk`. The [public browser app](https://roetlich.github.io/reader/) follows `main`.
+This experimental branch starts with **Seamless reading** and **Analog speed** enabled. Run this branch locally with `make run` or `make web`, or install the side-by-side Android build from `make preview-apk`. The [public browser app](https://roetlich.github.io/reader/) follows `main`.
 
 With the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and GNU Make:
 
@@ -37,6 +37,10 @@ Under **Settings → Reading**, turn off **Analog speed** for a numerical WPM re
 | **Enter** in a link field, **Ctrl+Enter** in the text editor, **Esc** | Open the link, accept pasted text, or dismiss a dialog / close the document. |
 
 The reader starts at **200 WPM average**, a target of 300 ms per word. **Adaptive timing** gives long words and sentence endings more time and some familiar short words less, balancing those changes across up to 32 words at a time. Turn it off for a uniform interval. At 750 WPM the target is 80 ms. Pauses and display delays can lower actual throughput; Pace waits for each word to render before timing it. [science.md](science.md) explains the evidence and tradeoffs.
+
+**Settings → Reading → Short phrases** is off by default. Turn it on and hold “Willow” in the last paragraph of **Try a sample**. You should see “Willow Bridge” → “was” → “2 km”. Forward playback can group two or three words: short names, measurements, terms that recur together nearby and short Wikipedia link labels. The words keep their combined reading time. At 200 WPM with adaptive timing off, “New York City” stays up for 900 ms.
+
+Pausing selects the first word of the phrase. Tap a particular word in the phrase to pause there and, if enabled, look up just that word. You can still hold any word on the page to start there, and rewind one word at a time. The [grouping rules](benchmarks/README.md#short-phrases-on-real-documents) are heuristic and can miss names or join unrelated words. Code stays token by token.
 
 The paused excerpt keeps the current token in context. Code uses a small language-independent lexer: for example, `parseHTTPResponse_v2` becomes `parse`, `HTTP`, `Response`, `_v2`, whereas `!=` and `0.125` stay intact. It preserves the source spelling in the paused line and colors keywords, strings, comments and numbers. It isn't a compiler. Very long unbroken runs are shown in grapheme-safe pieces. Prose splitting works best in languages with word spaces.
 
@@ -77,7 +81,8 @@ Use the top-right gear. **Appearance → Word size** ranges from 80–300% on de
   "wideSpacing": false,
   "darkTheme": false,
   "seamlessReading": true,
-  "analogSpeed": true
+  "analogSpeed": true,
+  "shortPhrases": false
 }
 ```
 
@@ -110,6 +115,7 @@ Run `make help` for the complete list. `CONFIG` defaults to `Debug`. Pass extra 
 | `make test` | All xUnit tests. `make unit`, `make integration` and `make e2e` select individual suites. E2E drives the real Avalonia controls with Skia in a headless window. No emulator, display server, API key or live dictionary required. |
 | `make browser-install` / `make browser-e2e` | Optional Playwright Chromium installation / test the published WebAssembly build on a temporary loopback server. An existing Chromium can be selected with `CHROMIUM_PATH`. On NixOS set `PLAYWRIGHT_NODEJS_PATH` to a native Node executable as well. |
 | `make bench` | Run the [BenchmarkDotNet suite](benchmarks/Pace.Benchmarks/Program.cs) in Release. Use `FILTER='*Parse*'` or `BENCH_ARGS=''` for a longer run. See [performance notes](benchmarks/README.md). |
+| `make bench-phrases` / `make bench-phrases-web` | Compare short phrases off and on with a [real Wikipedia article and novel](benchmarks/README.md#short-phrases-on-real-documents). Set `PACE_CORPORA` to the folder containing both files. |
 
 `src/Pace.Core` handles link import, segmentation, navigation, timing, language inference, sensor filtering and settings. `src/Pace` holds the shared UI and render-aware clock. The three client hosts supply platform lifetimes, settings and sensor adapters. `src/Pace.Web` serves the browser build. The SDK selects its stable C# version from `net11.0`; `global.json` permits newer stable .NET 11 SDK feature bands.
 

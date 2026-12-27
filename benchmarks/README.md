@@ -11,6 +11,60 @@ Run `make bench` from the repository root with the .NET 11 SDK. This runs Benchm
 - **Review:** select an excerpt around a token well into a book. `Language` measures local classification of one paragraph, excluding cold initialization, HTTP and dictionary rendering. `Motion` measures a single rotation/acceleration update, excluding device callbacks.
 - **Drawing:** real Skia drawing to a 360 × 112 offscreen surface. `DrawWord` cycles through nine recurring tokens. `DrawVaried` cycles through 256 distinct strings, exceeding the 128-entry shaped-word cache. Both include display string creation. The cache is released on document change, typography change or detach. These benchmarks don't measure display scan-out or physical sensor latency.
 
+## Short phrases on real documents
+
+Use an external folder for the two documents. The standard `make bench` suite skips these cases unless `PACE_CORPORA` is set. Neither benchmark needs the network once the inputs and dependencies are installed. The download URLs return the latest editions; keep the same local copies to compare builds.
+
+```sh
+export PACE_CORPORA="$HOME/pace-corpora"
+mkdir -p "$PACE_CORPORA"
+curl -fLsS --compressed -A 'PaceReader/1.0 (https://github.com/roetlich/reader)' \
+  https://en.wikipedia.org/w/rest.php/v1/page/New_York_City/html -o "$PACE_CORPORA/article.html"
+curl -fLsS https://www.gutenberg.org/cache/epub/2600/pg2600.txt -o "$PACE_CORPORA/novel.txt"
+make bench-phrases BENCH_ARGS='--warmupCount 3 --iterationCount 9 --launchCount 1'
+make browser-install  # or set CHROMIUM_PATH to an installed Chromium
+make bench-phrases-web
+```
+
+[PhraseBenchmarks](Pace.Benchmarks/PhraseBenchmarks.cs) serves the HTML locally through `LinkReader`'s Wikipedia route and opens the whole book with `ReadingDocument.FromStreamAsync`. Both imports are in setup. Each timed invocation starts a fresh session on the parsed document, with `ShortPhrases` off or on. There is no network, drawing or timer wait.
+
+- **FirstGroup** computes the first displayed range, including a possible one-word fallback. **LateSeek** starts directly at 90% of the source token count. Both include creation of the session and its first phrase window.
+- **AdvanceOnly** walks the entire document, counting frames and source words in phrases. Subtract the off time from the on time and divide by the token count for the extra grouping cost per source word. Review the counts in the benchmark log.
+- **FullPlayback** walks the entire document with the same navigation plus adaptive timing at 200 WPM and a grapheme-safe focal position for every frame. Times and managed allocations are per document.
+
+The [grouper](../src/Pace.Core/PhraseGrouper.cs) analyzes a 256-token block with up to 128 neighbors on each side on demand. It reuses the buffers on the next block or a seek. A learned pair needs at least two occurrences together and at least 75% of each word's local occurrences. Capitalization, titles, units and article labels supply separate evidence. A frame spans at most three prose tokens and 18 UTF-16 code units, including punctuation and spaces. Phrases stay within one sentence. A single soft line break can join a pair that occurs together elsewhere in the same window. English-oriented word cues and changes in local counts can affect the results.
+
+The Wikipedia extractor retains up to 1,024 distinct short anchor labels from visible prose during its existing pass, so the setting also works when switched on after import. A matching label takes priority over guessed names (e.g. “President” followed by “Joe Biden”). This metadata and the original document tokenization are outside the playback measurements.
+
+### Corpus run
+
+- [New York City](https://en.wikipedia.org/w/index.php?oldid=1393426310), Wikipedia REST HTML, revision 1393426310, 2,775,438 bytes: 15,239 tokens after extraction, 435 short link labels. With grouping, 3,206 tokens (21.04%) appeared in multiword frames, for 13,472 frames total.
+- [War and Peace](https://www.gutenberg.org/ebooks/2600), Project Gutenberg #2600, original 3,359,610-byte UTF-8 file including header and license: 566,345 tokens. With grouping, 11,513 tokens (2.03%) appeared in multiword frames, for 560,543 frames total.
+
+BenchmarkDotNet medians, **off → on**, using the command above on Linux x64, Intel Core Ultra 5 125H, CPU affinity `1,3,6`, .NET 11.0.0 and SDK 11.0.100. These are warmed runtime measurements on one machine; results vary with load.
+
+| Input | FirstGroup | LateSeek | AdvanceOnly | FullPlayback |
+| --- | ---: | ---: | ---: | ---: |
+| New York City | 29.3 ns → 20.8 µs | 47.7 ns → 28.6 µs | 0.037 ms → 3.615 ms | 0.792 ms → 4.391 ms |
+| War and Peace | 35.2 ns → 13.3 µs | 50.9 ns → 24.3 µs | 2.287 ms → 89.381 ms | 34.591 ms → 122.560 ms |
+
+The incremental `AdvanceOnly` cost was about **235 ns per source token** for the article and **154 ns** for the book. The extra 87 ms for the novel is spread across the entire reading session. Managed allocation was 352 → 33,200 bytes per fresh session on both inputs, the same for the first decision and the full traversal. A separate check of warm imports against `01bc375` showed about 57 KiB of additional managed allocation to retain the article's link hints, and 8 bytes more on the novel. This is allocated memory, not peak RAM.
+
+In an independent replay, the normalized text, token positions and sentence boundaries matched the pre-experiment reader on both inputs. Each frame kept the exact sum of its source word delays at 200 adaptive WPM. Counting adjacent words within sentences, case-insensitively and ignoring surrounding punctuation, 971 of 976 “Prince Andrew” occurrences appeared together, including names split over soft wraps. None of the novel’s 2,324 “in the” pairs did. These are spot checks on specific phrases, not overall accuracy or comprehension scores.
+
+### Browser playback latency
+
+[BrowserPhrases.cs](BrowserPhrases.cs) serves the trimmed build over loopback and replays the local HTML and novel through the real link and file controls. It timestamps canvas uploads in Chromium’s software renderer at 390 × 844 CSS pixels, 2.625× density. **Open** runs from link confirmation or file selection until the reader appears. **Play** runs from a Space keydown until the focus guide appears. **Hold at end** scrolls to the final page first and includes the intentional 220 ms hold delay. **Resume** times Space again at that position. Expect some variation from browser frame scheduling. These checks exclude network latency and physical display scan-out.
+
+Chromium 161.0.8219.4 on the same Linux machine, **off → on**, medians of five warm runs per configuration after one discarded trial:
+
+| Input | Open | Play | Hold at end | Resume |
+| --- | ---: | ---: | ---: | ---: |
+| New York City | 1,692 → 1,667 ms | 38.1 → 30.6 ms | 240.1 → 240.4 ms | 31.0 → 30.0 ms |
+| War and Peace | 443 → 446 ms | 34.5 → 37.8 ms | 240.4 → 241.0 ms | 30.7 → 30.4 ms |
+
+The existing importer still reads the full document to support random access. The new grouping work begins at playback; neither the first word nor a jump to the final page waits for a whole-document phrase pass. The differences in median input-to-canvas time here were smaller than one 60 Hz display interval (16.7 ms). This does not predict performance on a specific phone.
+
 ## Example measurements
 
 The UTF-8 journal opened **3.2× faster with 70% less managed allocation**. Reusing paused prose runs cut allocation by 61% for a sentence jump and 70% for a hold/release. Tapping a speed button took about the same time. A drag now previews every tick and writes settings just once on release.
@@ -50,6 +104,6 @@ The file and paste used repeated prose with curly quotes and CRLF paragraph brea
 
 ## A slow frame must not consume a word
 
-The invariant matters more than peak throughput: **one drawn word → one full dwell → at most one advance**. `FocusWord.Render` records a one-shot draw marker after the glyphs. The marker is invoked when the compositor actually replays the draw list. It waits for that composition batch's `Rendered` task and returns to the UI dispatcher. Only then does `ReaderView` arm a single dwell. Pauses, seeks and document changes invalidate older notifications by revision, even for repeated words. A late timer never catches up to a wall-clock word index.
+The invariant matters more than peak throughput: **one drawn word or phrase → one full dwell → at most one advance**. `FocusWord.Render` records a one-shot draw marker after the glyphs. The marker is invoked when the compositor actually replays the draw list. It waits for that composition batch's `Rendered` task and returns to the UI dispatcher. Only then does `ReaderView` arm a single dwell, summing the original word times for a phrase. Pauses, seeks and document changes invalidate older notifications by revision, even for repeated words. A late timer never catches up to a wall-clock word index.
 
 `make e2e` includes a test that withholds the word surface for multiple intervals, restores it and pauses between repeated words. On underpowered hardware, delivered WPM can be lower than the slider. A compositor acknowledgement is the last portable signal available to the app; it cannot prove physical display scan-out or that a window was unobscured.

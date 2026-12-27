@@ -20,7 +20,8 @@ public sealed record ReaderSettings(
     bool WideSpacing = false,
     bool DarkTheme = false,
     bool SeamlessReading = true,
-    bool AnalogSpeed = true)
+    bool AnalogSpeed = true,
+    bool ShortPhrases = false)
 {
     public const int MinSpeed = 75;
     public const int MaxSpeed = 750;

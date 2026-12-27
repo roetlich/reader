@@ -29,6 +29,7 @@ public sealed class FocusWord : Control
     private double? _parentBaseline;
     private Rect _lineBox; // Reference ink range relative to the font baseline.
     private TokenKind _kind;
+    private (TextLayout Layout, double Left, double Scale)? _painted;
     private int _revision;
     private Action? _afterFrame;
 
@@ -91,6 +92,7 @@ public sealed class FocusWord : Control
 
     public void Show(string word, TokenKind kind = TokenKind.Text, Action? afterFrame = null)
     {
+        _painted = null;
         Word = word;
         _kind = kind;
         _afterFrame = afterFrame;
@@ -114,9 +116,19 @@ public sealed class FocusWord : Control
 
     private void ClearLayouts()
     {
+        _painted = null;
         foreach (var entry in _cache.Values) entry.Layout.Dispose();
         _cache.Clear();
         _order.Clear();
+    }
+
+    internal int? HitCharacter(Point point)
+    {
+        if (_painted is not { } painted || !WordBounds.Contains(point)) return null;
+        // Undo the actual fit and focus translation. Keep the full tap height
+        // even for small type; only the horizontal position selects the word.
+        var x = point.X / painted.Scale - painted.Left;
+        return painted.Layout.HitTestPoint(new(x, painted.Layout.Height / 2)).CharacterHit.FirstCharacterIndex;
     }
 
     private ShapedWord Shape()
@@ -230,8 +242,10 @@ public sealed class FocusWord : Control
         var hitWidth = Math.Max(44, ink.Width * scale);
         var hitHeight = Math.Max(44, ink.Height * scale);
         WordBounds = new(hitCenter.X - hitWidth / 2, hitCenter.Y - hitHeight / 2, hitWidth, hitHeight);
+        var origin = new Point(target.X / scale - anchor.X, target.Y / scale - anchor.Y);
+        _painted = (layout, origin.X, scale);
         using (context.PushTransform(Matrix.CreateScale(scale, scale)))
-            layout.Draw(context, new(target.X / scale - anchor.X, target.Y / scale - anchor.Y));
+            layout.Draw(context, origin);
 
         // Render() only records instructions. A marker *after* the glyphs runs when those instructions
         // are replayed, even if a slow compositor combined several invalidations or skipped a frame.

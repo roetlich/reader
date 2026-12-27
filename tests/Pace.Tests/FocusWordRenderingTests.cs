@@ -105,7 +105,7 @@ public sealed class FocusWordRenderingTests
 
             // Vary bearings, kerning, tracking, ligatures, grapheme length, fit-to-width and cache hits.
             string[] words = ["o", "ioi", "“WWoWWWW!”", "i", "W", "C", "D", "jar", "river", "offer", "office",
-                "aéa", "ae\u0301a", "aq\u0301a", "jiffy", "fig", "ill", "__WWW", "extraordinarily", "o"];
+                "aéa", "ae\u0301a", "aq\u0301a", "jiffy", "fig", "ill", "__WWW", "extraordinarily", "New York", "Dr. Li", "3\u202f°C", "o"];
             foreach (var text in words) Render(text);
 
             // A flat-bottomed x sits on the baseline at both natural and fitted sizes.

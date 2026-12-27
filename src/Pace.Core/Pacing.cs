@@ -22,6 +22,10 @@ public static class Pacing
             if (first == end) first = 0;
             else while (end > first && !char.IsAsciiLetterOrDigit(text[end - 1])) end--;
             var index = first + (end - first) * 2 / 5;
+            // A phrase's pivot can land on the gap in “New York” or the dot
+            // in a title. Move to the next actual letter or digit in that case.
+            if (!char.IsAsciiLetterOrDigit(text[index]) && text.ContainsAny(' ', '\n'))
+                while (index + 1 < end && !char.IsAsciiLetterOrDigit(text[index])) index++;
             return index..(index + 1);
         }
 
@@ -29,7 +33,7 @@ public static class Pacing
         int count = 0, leading = -1, trailing = 0;
         for (int i = 0; i < text.Length; i += StringInfo.GetNextTextElementLength(text[i..]))
         {
-            if (Rune.DecodeFromUtf16(text[i..], out var rune, out _) == System.Buffers.OperationStatus.Done && Rune.IsLetterOrDigit(rune))
+            if (StartsWithLetterOrDigit(text[i..]))
             {
                 if (leading < 0) leading = count;
                 trailing = count + 1;
@@ -39,8 +43,13 @@ public static class Pacing
         var pivot = leading < 0 ? count * 2 / 5 : leading + (trailing - leading) * 2 / 5;
         var start = 0;
         for (var i = 0; i < pivot; i++) start += StringInfo.GetNextTextElementLength(text[start..]);
+        if (leading >= 0 && text.ContainsAny(" \n\u00a0\u202f"))
+            while (!StartsWithLetterOrDigit(text[start..])) start += StringInfo.GetNextTextElementLength(text[start..]);
         return start..(start + StringInfo.GetNextTextElementLength(text[start..]));
     }
+
+    private static bool StartsWithLetterOrDigit(ReadOnlySpan<char> text) =>
+        Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done && Rune.IsLetterOrDigit(rune);
 
     // Raw relative durations, including punctuation. Balance applies the same
     // scale to every token so the selected WPM includes these holds.

@@ -18,7 +18,7 @@ public partial class MainView : UserControl
 
         At first I heard only water. Then came a woodpecker, the wind in the branches, and the distant sound of a train. How much of the world goes unnoticed when we hurry through it?
 
-        I folded my map and put it away. For the rest of the morning, I followed the river.
+        I folded my map and put it away. Willow Bridge was 2 km farther along the river path.
         """;
 
     private readonly SettingsStore _store;
