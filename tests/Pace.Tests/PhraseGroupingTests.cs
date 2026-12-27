@@ -31,6 +31,8 @@ public sealed class PhraseGroupingTests
     [InlineData("A VERY LOUD HEADING. The Moon. Elizabeth Longfellow.")]
     [InlineData("2 cats. 3 in Berlin. 5, km. 1.2.3 kg. 10\nkg. 3. 4.")]
     [InlineData("Yes yes yes yes. The way the way the way. Not now.")]
+    [InlineData("fresh strawberries\ncontinued growing.")]
+    [InlineData("Suddenly Pierre stood up. Again Napoleon hesitated.")]
     [InlineData("```cs\nvar place = \"New York\"; // Ada Lovelace carried 4 kg\n```\nPlain words.")]
     public void AmbiguousOrUnsafeJoinsFallBackToTheOriginalWords(string text)
     {
@@ -43,6 +45,20 @@ public sealed class PhraseGroupingTests
     {
         var document = new ReadingDocument("Prince Andrew paused. Suddenly Prince Andrew left. Visit New York New York.", "notes");
         Assert.Equal(["Prince Andrew", "paused.", "Suddenly", "Prince Andrew", "left.", "Visit", "New York", "New York."], Frames(document));
+    }
+
+    [Fact]
+    public void ARepeatedNameSurvivesASoftWrapButNeverCrossesAParagraph()
+    {
+        var document = new ReadingDocument("Prince Andrew spoke. Prince\nAndrew replied. Prince\n\nAndrew left.", "novel");
+        Assert.Equal(["Prince Andrew", "spoke.", "Prince\nAndrew", "replied.", "Prince", "Andrew", "left."], Frames(document));
+    }
+
+    [Fact]
+    public void ANameCanContainAShortLowercaseParticle()
+    {
+        var document = new ReadingDocument("Ana de León met Jan van Meer and Ana de Castro.", "text");
+        Assert.Equal(["Ana de León", "met", "Jan van Meer", "and", "Ana de Castro."], Frames(document));
     }
 
     [Fact]

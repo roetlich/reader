@@ -37,6 +37,7 @@ public sealed partial class ReadingDocument
     private readonly List<Token> _tokens;
     private readonly List<int> _starts;
     private HashSet<string>? AnchorLabels { get; init; }
+    internal bool HasAnchorLabels => AnchorLabels is { Count: > 0 };
     internal bool HasAnchorLabel(ReadOnlySpan<char> label) => AnchorLabels is not null &&
         AnchorLabels.GetAlternateLookup<ReadOnlySpan<char>>().Contains(label);
 

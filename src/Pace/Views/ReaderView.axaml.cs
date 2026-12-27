@@ -215,6 +215,7 @@ public partial class ReaderView : UserControl
         var frame = _session.Frame;
         var moved = frame.Start != _shownFrame.Start;
         var text = frame == _shownFrame ? CurrentWord.Word : _session.Document.TextOf(frame);
+        if (frame.Count > 1) text = text.Replace('\n', ' ');
         _shownFrame = frame;
         CurrentWord.Show(text, _session.Current.Kind, _session.Playing ? _beginDwell : null);
         if (moved)

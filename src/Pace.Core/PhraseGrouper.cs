@@ -31,7 +31,16 @@ internal sealed class PhraseGrouper(ReadingDocument document)
         if (index / Block != _block) Analyze(index / Block);
         var first = _terms[index - _start];
         var second = _terms[single - _start];
-        if (!Adjacent(first.Text, second.Text)) return single;
+        if (!CanJoin(first, second)) return single;
+
+        // Prefer a complete link label over a capitalization guess. In
+        // “President Joe Biden” the link starts one word after the title.
+        if (document.HasAnchorLabels)
+        {
+            var label = LabelLength(index, sentenceEnd);
+            if (label > 0) return index + label;
+            if (LabelLength(single, sentenceEnd) > 0) return single;
+        }
         if (first.Role == Role.Other)
             return Number(document.AsSpan(first.Text)) && Unit(document.AsSpan(second.Text)) ? single + 1 : single;
 
@@ -43,11 +52,13 @@ internal sealed class PhraseGrouper(ReadingDocument document)
         if (thirdIndex < sentenceEnd)
         {
             var third = _terms[thirdIndex - _start];
-            if (third.Content && Adjacent(second.Text, third.Text))
+            if (third.Content && CanJoin(second, third))
             {
-                var fits = tokens[thirdIndex].End - tokens[index].Offset <= MaxCharacters;
-                if (fits && first.Content && (second.Content || document.AsSpan(second.Text) is "of" or "and" or "de") &&
-                    Label(first.Text, third.Text)) return thirdIndex + 1;
+                var fits = tokens[thirdIndex].End - tokens[index].Offset <= MaxCharacters &&
+                    (!document.HasAnchorLabels || LabelLength(thirdIndex, sentenceEnd) == 0);
+                if (fits && first.Role == Role.Name && third.Role == Role.Name &&
+                    document.AsSpan(second.Text) is "de" or "da" or "di" or "del" or "van" or "von" or "bin" or "ibn")
+                    return thirdIndex + 1;
 
                 if (startsName && second.Role is Role.Name or Role.Initial && third.Role == Role.Name)
                 {
@@ -62,13 +73,29 @@ internal sealed class PhraseGrouper(ReadingDocument document)
             }
         }
         if (startsName && second.Role == Role.Name || associated) return single + 1;
-        if (first.Content && second.Content && Label(first.Text, second.Text)) return single + 1;
         return single;
     }
 
-    private bool Label(Token first, Token last) => document.HasAnchorLabel(document.Source.AsSpan(first.Offset..last.End));
+    private int LabelLength(int index, int sentenceEnd)
+    {
+        if (index + 1 >= sentenceEnd) return 0;
+        var i = index - _start;
+        var first = _terms[i].Text;
+        var second = _terms[i + 1].Text;
+        if (!Adjacent(first, second)) return 0;
+        if (index + 2 < sentenceEnd && Adjacent(second, _terms[i + 2].Text) && Matches(i + 2)) return 3;
+        return Matches(i + 1) ? 2 : 0;
+
+        bool Matches(int last) => document.Tokens[_start + last].End - document.Tokens[index].Offset <= MaxCharacters &&
+            document.HasAnchorLabel(document.Source.AsSpan(first.Offset.._terms[last].Text.End));
+    }
+
     private bool Same(Term left, Term right) => left.Text.Length == right.Text.Length && _counts.Comparer.Equals(left.Text, right.Text);
-    private int Together(Token left, Token right) => _counts.GetValueOrDefault(Through(left, right));
+
+    // The lookahead can encounter an oversized pair even when the first two
+    // tokens fit. Only pairs as short as the ones indexed below can match.
+    private int Together(Token left, Token right) => right.End - left.Offset > MaxCharacters
+        ? 0 : _counts.GetValueOrDefault(Through(left, right));
 
     // A high conditional frequency in *both* directions rejects pairs that
     // merely occur often because one constituent is common in the passage.
@@ -80,7 +107,12 @@ internal sealed class PhraseGrouper(ReadingDocument document)
     }
 
     private bool Adjacent(Token left, Token right) => left.Length > 0 && right.Length > 0 &&
-        right.Offset == left.End + 1 && document.Source[left.End] is ' ' or '\u00a0' or '\u202f';
+        right.Offset == left.End + 1 && document.Source[left.End] is ' ' or '\u00a0' or '\u202f' or '\n';
+
+    // Plain-text novels often wrap in the middle of a name. A lone newline
+    // can also separate headings, so require another local occurrence across it.
+    private bool CanJoin(Term left, Term right) => Adjacent(left.Text, right.Text) &&
+        (document.Source[left.Text.End] != '\n' || left.Content && right.Content && Together(left.Text, right.Text) >= 2);
 
     private static Token Through(Token first, Token last) => new(first.Offset, last.End - first.Offset);
 
@@ -107,8 +139,21 @@ internal sealed class PhraseGrouper(ReadingDocument document)
     // Compare short source slices directly; never intern or copy the vocabulary of a book.
     private sealed class Spelling(ReadingDocument source) : IEqualityComparer<Token>
     {
-        public bool Equals(Token x, Token y) => source.AsSpan(x).Equals(source.AsSpan(y), StringComparison.OrdinalIgnoreCase);
-        public int GetHashCode(Token token) => string.GetHashCode(source.AsSpan(token), StringComparison.OrdinalIgnoreCase);
+        // Keys contain at most one separator. A wrapped pair must match a
+        // space-separated occurrence without allocating a normalized string.
+        private ReadOnlySpan<char> Key(Token token, Span<char> buffer)
+        {
+            var text = source.AsSpan(token);
+            var separator = text.IndexOfAny('\n', '\u00a0', '\u202f');
+            if (separator < 0) return text;
+            text.CopyTo(buffer);
+            buffer[separator] = ' ';
+            return buffer[..text.Length];
+        }
+
+        public bool Equals(Token x, Token y) => Key(x, stackalloc char[MaxCharacters])
+            .Equals(Key(y, stackalloc char[MaxCharacters]), StringComparison.OrdinalIgnoreCase);
+        public int GetHashCode(Token token) => string.GetHashCode(Key(token, stackalloc char[MaxCharacters]), StringComparison.OrdinalIgnoreCase);
     }
 
     // Common sentence starters and function words are especially misleading
@@ -117,6 +162,7 @@ internal sealed class PhraseGrouper(ReadingDocument document)
         "an", "the", "of", "and", "or", "but", "as", "at", "on", "in", "by", "to", "for", "with", "from", "into",
         "if", "when", "then", "how", "why", "what", "who", "which", "where", "after", "before", "so", "now", "there", "here",
         "while", "though", "during", "near", "only", "even", "many", "see", "visit", "meet", "can", "have",
+        "again", "suddenly", "already", "perhaps", "until", "about", "although", "through", "behind", "beside", "above", "let",
         "I", "he", "she", "it", "we", "they", "you", "me", "my", "his", "her", "its", "our", "your", "their", "all", "this",
         "that", "these", "those", "no", "not", "never", "is", "are", "was", "were", "be", "had", "has", "do", "did", "said"
     ];

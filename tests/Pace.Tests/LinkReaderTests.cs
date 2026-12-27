@@ -98,6 +98,28 @@ public sealed class LinkReaderTests
     }
 
     [Fact]
+    public async Task ExplicitWikipediaLinksTakePriorityOverGuessedNamesOnEitherSide()
+    {
+        using var http = new HttpClient(new ResponseHandler((_, _) => Page("""
+            <body class="mw-parser-output">
+            <p>President <a href="./Gerald_Ford">Gerald Ford</a> spoke.
+            Returning <a href="./World_War_II">World War II</a> veterans came.</p>
+            <p><a href="./UBS_Arena">UBS Arena</a> is next to <a href="./Example">the park</a>.
+            We visited <a href="./Example">New York</a> University.</p></body>
+            """)));
+        var doc = await new LinkReader(http).OpenAsync("https://en.wikipedia.org/wiki/Example", Cancellation);
+        var session = new ReadingSession(doc);
+        session.Play(shortPhrases: true);
+        var phrases = new List<string>();
+        while (session.Playing)
+        {
+            if (session.Frame.Count > 1) phrases.Add(doc.TextOf(session.Frame));
+            session.Advance();
+        }
+        Assert.Equal(["Gerald Ford", "World War II", "UBS Arena", "the park.", "New York"], phrases);
+    }
+
+    [Fact]
     public async Task EncyclopediaLeadsSkipPronunciationGuidesAndKeepDatesTogether()
     {
         using var http = new HttpClient(new ResponseHandler((_, _) => Page("""

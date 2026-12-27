@@ -24,7 +24,7 @@ public static class Pacing
             var index = first + (end - first) * 2 / 5;
             // A phrase's pivot can land on the gap in “New York” or the dot
             // in a title. Move to the next actual letter or digit in that case.
-            if (!char.IsAsciiLetterOrDigit(text[index]) && text.Contains(' '))
+            if (!char.IsAsciiLetterOrDigit(text[index]) && text.ContainsAny(' ', '\n'))
                 while (index + 1 < end && !char.IsAsciiLetterOrDigit(text[index])) index++;
             return index..(index + 1);
         }
@@ -43,7 +43,7 @@ public static class Pacing
         var pivot = leading < 0 ? count * 2 / 5 : leading + (trailing - leading) * 2 / 5;
         var start = 0;
         for (var i = 0; i < pivot; i++) start += StringInfo.GetNextTextElementLength(text[start..]);
-        if (leading >= 0 && text.ContainsAny(' ', '\u00a0', '\u202f'))
+        if (leading >= 0 && text.ContainsAny(" \n\u00a0\u202f"))
             while (!StartsWithLetterOrDigit(text[start..])) start += StringInfo.GetNextTextElementLength(text[start..]);
         return start..(start + StringInfo.GetNextTextElementLength(text[start..]));
     }

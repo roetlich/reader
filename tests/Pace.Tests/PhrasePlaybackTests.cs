@@ -91,6 +91,26 @@ public sealed partial class ReaderEndToEndTests
     }
 
     [AvaloniaFact]
+    public void WrappedNamesUseOneDisplayLineAndKeepTheOriginalWordOffsets()
+    {
+        var store = new MemorySettings();
+        store.Save(Classic with { ShortPhrases = true, Definitions = false, HoldToRead = false });
+        using var app = new ReaderWindow(store, mobileLayout: true);
+        app.Tap("SampleButton");
+        var reader = app.Get<ReaderView>("Reader");
+        reader.Load(new("New\nYork is a city. New York is busy.", "text"));
+        app.Tap("PlayButton");
+        Assert.Equal("New York", app.Word);
+        var focus = app.Get<FocusWord>("CurrentWord");
+        var bounds = focus.WordBounds;
+        var point = focus.TranslatePoint(new(bounds.Right - bounds.Width * 0.15, bounds.Center.Y), app.Window)!.Value;
+        using var contact = app.Window.TouchBegin(point);
+        app.Window.TouchEnd(contact, point);
+        Assert.Equal("York", app.Word);
+        Assert.Equal("New York is a city.", app.Sentence);
+    }
+
+    [AvaloniaFact]
     public async Task PageHoldCanStartInsideAPhraseAndRewindOneWordBeforeResuming()
     {
         var store = new MemorySettings();
