@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build build-all run web android apk preview-apk publish-linux publish-windows publish-web workloads restore test unit integration e2e browser-install browser-e2e bench check format profiles clean
+.PHONY: help build build-all run web android apk preview-apk publish-linux publish-windows publish-web workloads restore test unit integration e2e browser-install browser-e2e bench check-corpora bench-phrases bench-phrases-web check format profiles clean
 
 DOTNET ?= dotnet
 CONFIG ?= Debug
@@ -69,6 +69,15 @@ browser-e2e: publish-web ## Exercise the published WebAssembly build in Chromium
 
 bench: ## Measure speed and allocations; e.g. make bench FILTER='*Playback*'
 	$(DOTNET) run -c Release --project $(BENCHMARKS) -- --filter '$(FILTER)' --join $(BENCH_ARGS)
+
+check-corpora:
+	@test -f "$(PACE_CORPORA)/article.html" && test -f "$(PACE_CORPORA)/novel.txt" || { echo 'Set PACE_CORPORA to a directory with article.html and novel.txt'; exit 1; }
+
+bench-phrases: check-corpora ## Compare grouping on/off using article.html and novel.txt in PACE_CORPORA
+	PACE_CORPORA="$(abspath $(PACE_CORPORA))" $(DOTNET) run -c Release --project $(BENCHMARKS) -- --filter '*PhraseBenchmarks*' --join $(BENCH_ARGS)
+
+bench-phrases-web: check-corpora publish-web ## Measure import, first playback, late hold and resume in Chromium (set PACE_CORPORA)
+	$(DOTNET) run --file benchmarks/BrowserPhrases.cs -- "$(CURDIR)/artifacts/web/wwwroot" "$(PACE_CORPORA)"
 
 check: build-all ## Build all hosts and run tests
 	$(DOTNET) test $(TESTS) -c $(CONFIG) --no-build $(FLAGS)

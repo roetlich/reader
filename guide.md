@@ -38,7 +38,7 @@ Under **Settings → Reading**, turn off **Analog speed** for a numerical WPM re
 
 The reader starts at **200 WPM average**, a target of 300 ms per word. **Adaptive timing** gives long words and sentence endings more time and some familiar short words less, balancing those changes across up to 32 words at a time. Turn it off for a uniform interval. At 750 WPM the target is 80 ms. Pauses and display delays can lower actual throughput; Pace waits for each word to render before timing it. [science.md](science.md) explains the evidence and tradeoffs.
 
-**Settings → Reading → Short phrases** is off by default. Turn it on to see two or three words together during forward playback: names like “New York City”, measurements like “20 km”, terms that recur together nearby and short Wikipedia link labels. The words keep their combined reading time. At 200 WPM with adaptive timing off, “New York City” stays up for 900 ms.
+**Settings → Reading → Short phrases** is off by default. Turn it on and hold “Willow” in the last paragraph of **Try a sample**. You should see “Willow Bridge” → “was” → “2 km”. Forward playback can group two or three words: short names, measurements, terms that recur together nearby and short Wikipedia link labels. The words keep their combined reading time. At 200 WPM with adaptive timing off, “New York City” stays up for 900 ms.
 
 Pausing selects the first word of the phrase. Tap a particular word in the phrase to pause there and, if enabled, look up just that word. You can still hold any word on the page to start there, and rewind one word at a time. The [grouping rules](benchmarks/README.md#short-phrases-on-real-documents) are heuristic and can miss names or join unrelated words. Code stays token by token.
 
@@ -115,6 +115,7 @@ Run `make help` for the complete list. `CONFIG` defaults to `Debug`. Pass extra 
 | `make test` | All xUnit tests. `make unit`, `make integration` and `make e2e` select individual suites. E2E drives the real Avalonia controls with Skia in a headless window. No emulator, display server, API key or live dictionary required. |
 | `make browser-install` / `make browser-e2e` | Optional Playwright Chromium installation / test the published WebAssembly build on a temporary loopback server. An existing Chromium can be selected with `CHROMIUM_PATH`. On NixOS set `PLAYWRIGHT_NODEJS_PATH` to a native Node executable as well. |
 | `make bench` | Run the [BenchmarkDotNet suite](benchmarks/Pace.Benchmarks/Program.cs) in Release. Use `FILTER='*Parse*'` or `BENCH_ARGS=''` for a longer run. See [performance notes](benchmarks/README.md). |
+| `make bench-phrases` / `make bench-phrases-web` | Compare short phrases off and on with a [real Wikipedia article and novel](benchmarks/README.md#short-phrases-on-real-documents). Set `PACE_CORPORA` to the folder containing both files. |
 
 `src/Pace.Core` handles link import, segmentation, navigation, timing, language inference, sensor filtering and settings. `src/Pace` holds the shared UI and render-aware clock. The three client hosts supply platform lifetimes, settings and sensor adapters. `src/Pace.Web` serves the browser build. The SDK selects its stable C# version from `net11.0`; `global.json` permits newer stable .NET 11 SDK feature bands.
 
