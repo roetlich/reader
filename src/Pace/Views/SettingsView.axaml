@@ -33,7 +33,7 @@
         <StackPanel x:Name="ReadingPanel" Spacing="16" Margin="0,2,0,4">
           <views:SpeedControl x:Name="DefaultSpeed" />
           <Border Height="1" Background="{DynamicResource Line}" />
-          <Grid ColumnDefinitions="*,88" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="16">
+          <Grid ColumnDefinitions="*,88" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="16">
             <StackPanel Classes="setting">
               <TextBlock Classes="name" Text="Seamless reading" TextWrapping="Wrap" />
               <TextBlock Classes="detail" Text="Browse the full text when paused. Hold a word to start there." />
@@ -55,15 +55,20 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Grid.Row="3" x:Name="TimingSwitch" AutomationProperties.Name="Adaptive timing" />
             <StackPanel Grid.Row="4" Classes="setting">
+              <TextBlock Classes="name" Text="Short phrases" />
+              <TextBlock Classes="detail" Text="Show names, repeated terms and measurements together during playback." />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Grid.Row="4" x:Name="ShortPhrasesSwitch" AutomationProperties.Name="Short phrases" />
+            <StackPanel Grid.Row="5" Classes="setting">
               <TextBlock Classes="name" Text="Word definitions" />
               <TextBlock Classes="detail" Text="Tap or hover to send the word and language to the dictionary." />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" Grid.Row="4" x:Name="DefinitionsSwitch" AutomationProperties.Name="Word definitions" />
-            <StackPanel Grid.Row="5" Classes="setting">
+            <ToggleSwitch Grid.Column="1" Grid.Row="5" x:Name="DefinitionsSwitch" AutomationProperties.Name="Word definitions" />
+            <StackPanel Grid.Row="6" Classes="setting">
               <TextBlock Classes="name" Text="Motion cues" />
               <TextBlock Classes="detail" x:Name="MotionHint" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" Grid.Row="5" x:Name="MotionSwitch" AutomationProperties.Name="Motion cues" />
+            <ToggleSwitch Grid.Column="1" Grid.Row="6" x:Name="MotionSwitch" AutomationProperties.Name="Motion cues" />
           </Grid>
           <Grid x:Name="LandscapeSetting" ColumnDefinitions="*,88" ColumnSpacing="10">
             <StackPanel Classes="setting">

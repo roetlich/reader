@@ -65,6 +65,39 @@ public sealed class LinkReaderTests
     }
 
     [Fact]
+    public async Task WikipediaUsesOnlyVisibleShortLabelsFromRetainedProseAsDocumentLocalEvidence()
+    {
+        var gap = string.Concat(Enumerable.Repeat("a ", 600));
+        var html = $"""
+            <body class="mw-parser-output">
+            <nav><a href="./Noise">wrong turn</a></nav>
+            <p><a href="./Menu">next page</a></p>
+            <p>Try <a href="./Different_Title">mass&nbsp; <em>transit</em><span hidden>noise</span></a>,
+            or <a href="./Other">right of way</a>.</p>
+            <p>{gap}Mass transit. A wrong turn. See next page.</p></body>
+            """;
+        using var http = new HttpClient(new ResponseHandler((_, _) => Page(html)));
+        var links = new LinkReader(http);
+        var wiki = await links.OpenAsync("https://en.wikipedia.org/wiki/Example", Cancellation);
+        Assert.Equal($"Try mass transit, or right of way.\n\n{gap}Mass transit. A wrong turn. See next page.", wiki.Source);
+
+        static IEnumerable<string> Groups(ReadingDocument doc)
+        {
+            var reader = new ReadingSession(doc);
+            reader.Play(shortPhrases: true);
+            while (reader.Playing)
+            {
+                if (reader.Frame.Count > 1) yield return doc.TextOf(reader.Frame);
+                reader.Advance();
+            }
+        }
+
+        Assert.Equal(["mass transit,", "right of way.", "Mass transit."], Groups(wiki));
+        Assert.Empty(Groups(new ReadingDocument(wiki.Source, "notes")));
+        Assert.Empty(Groups(await links.OpenAsync("https://example.org/article", Cancellation)));
+    }
+
+    [Fact]
     public async Task EncyclopediaLeadsSkipPronunciationGuidesAndKeepDatesTogether()
     {
         using var http = new HttpClient(new ResponseHandler((_, _) => Page("""

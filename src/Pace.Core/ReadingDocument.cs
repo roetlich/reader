@@ -18,8 +18,11 @@ public readonly record struct Token(int Offset, int Length, TokenKind Kind = Tok
     public int End => Offset + Length;
 }
 
-// Half-open token interval, representing a sentence, source line, or visible excerpt.
-public readonly record struct Segment(int Start, int End);
+// Half-open token interval: a playback frame, sentence, source line or visible excerpt.
+public readonly record struct Segment(int Start, int End)
+{
+    public int Count => End - Start;
+}
 
 public sealed partial class ReadingDocument
 {
@@ -33,6 +36,10 @@ public sealed partial class ReadingDocument
 
     private readonly List<Token> _tokens;
     private readonly List<int> _starts;
+    private HashSet<string>? AnchorLabels { get; init; }
+    internal bool HasAnchorLabel(ReadOnlySpan<char> label) => AnchorLabels is not null &&
+        AnchorLabels.GetAlternateLookup<ReadOnlySpan<char>>().Contains(label);
+
     public string Source { get; }
     public string Title { get; }
     public IReadOnlyList<Token> Tokens => _tokens;
@@ -64,10 +71,11 @@ public sealed partial class ReadingDocument
     public static Task<ReadingDocument> FromTextAsync(string source, string title, CancellationToken cancellation = default) =>
         ParseAsync(source, title, false, cancellation);
 
-    internal static Task<ReadingDocument> ArticleAsync(string source, string title, CancellationToken cancellation) =>
-        ParseAsync(source, title, true, cancellation);
+    internal static Task<ReadingDocument> ArticleAsync(string source, string title, CancellationToken cancellation,
+        HashSet<string>? labels = null) => ParseAsync(source, title, true, cancellation, labels);
 
-    private static async Task<ReadingDocument> ParseAsync(string source, string title, bool article, CancellationToken cancellation)
+    private static async Task<ReadingDocument> ParseAsync(string source, string title, bool article,
+        CancellationToken cancellation, HashSet<string>? labels = null)
     {
         cancellation.ThrowIfCancellationRequested();
         // Native clients can leave the UI thread. Single-threaded WebAssembly
@@ -75,7 +83,7 @@ public sealed partial class ReadingDocument
         if (source.Length >= 32_768 && !OperatingSystem.IsBrowser() && SynchronizationContext.Current is not null)
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
-        var document = new ReadingDocument(source, title, article, out var tokenizer);
+        var document = new ReadingDocument(source, title, article, out var tokenizer) { AnchorLabels = labels };
         var started = OperatingSystem.IsBrowser() ? Stopwatch.GetTimestamp() : 0;
         while (!tokenizer.Scan(16_384))
         {

@@ -14,7 +14,7 @@ public partial class ReaderView : UserControl
     private readonly DispatcherTimer _clock = new();
     private ReaderSettings _settings = new();
     private ReadingSession? _session;
-    private int _shownIndex = -1;
+    private Segment _shownFrame = new(-1, -1);
     private bool _showingPage;
     private readonly Action _beginDwell;
     public IMotionSource? Motion { get; set; }
@@ -83,7 +83,7 @@ public partial class ReaderView : UserControl
         Pause();
         CurrentWord.Clear();
         ClearSentence();
-        _shownIndex = -1;
+        _shownFrame = new(-1, -1);
         _session = document is null ? null : new(document);
         Passage.Load(_settings.SeamlessReading ? document : null);
         if (document is not null) Dots.NewDocument();
@@ -161,11 +161,13 @@ public partial class ReaderView : UserControl
     private void Start()
     {
         if (_session is not { Playing: false }) return;
-        _session.Play();
+        _session.Play(_settings.ShortPhrases);
         Refresh();
     }
 
-    public void Pause()
+    public void Pause() => PauseAt(null);
+
+    private void PauseAt(int? word)
     {
         _spaceHeld = false;
         CancelPress();
@@ -174,7 +176,8 @@ public partial class ReaderView : UserControl
             DismissDefinition();
             return;
         }
-        _session.Pause();
+        if (word.HasValue) _session.Seek(word.Value);
+        else _session.Pause();
         Refresh();
     }
 
@@ -207,14 +210,15 @@ public partial class ReaderView : UserControl
             Page.IsHitTestVisible = page;
             CurrentWord.IsVisible = !page;
         }
-        // Play/pause needs a fresh render acknowledgement even at the same index,
-        // but neither the text nor the progress counter has changed in that case.
-        var moved = _session.Index != _shownIndex;
-        var text = moved ? _session.CurrentText.ToString() : CurrentWord.Word;
+        // Playing can expand the selected word into a phrase at the same index.
+        // Always request a fresh render acknowledgement, even for identical text.
+        var frame = _session.Frame;
+        var moved = frame.Start != _shownFrame.Start;
+        var text = frame == _shownFrame ? CurrentWord.Word : _session.Document.TextOf(frame);
+        _shownFrame = frame;
         CurrentWord.Show(text, _session.Current.Kind, _session.Playing ? _beginDwell : null);
         if (moved)
         {
-            _shownIndex = _session.Index;
             ShowProgress();
             PreviousButton.IsEnabled = _session.Index > 0;
             NextButton.IsEnabled = _session.CanGoNext;
@@ -230,7 +234,7 @@ public partial class ReaderView : UserControl
     private void BeginDwell()
     {
         if (_session is not { Playing: true }) return;
-        // A fresh one-shot dwell for each rendered word. No catch-up or advancement on elapsed time alone.
+        // A fresh one-shot dwell for each rendered frame. No catch-up or advancement on elapsed time alone.
         var delay = _session.Delay(_dragPace?.WordsPerMinute ?? Speed.Speed,
             _settings.AdaptiveTiming && _dragPace?.Reverse != true);
         _clock.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds));

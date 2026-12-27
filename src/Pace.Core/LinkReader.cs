@@ -86,7 +86,7 @@ public sealed partial class LinkReader(HttpClient? client = null, Uri? webBase =
         if (stanford || type is "text/html" or "application/xhtml+xml" || type is null && text.AsSpan().TrimStart().StartsWith("<"))
         {
             var page = await ArticleText.PageAsync(text, url, cancellation).ConfigureAwait(false);
-            return await ReadingDocument.ArticleAsync(page.Text, page.Title, cancellation).ConfigureAwait(false);
+            return await ReadingDocument.ArticleAsync(page.Text, page.Title, cancellation, page.Labels).ConfigureAwait(false);
         }
         return await TextFileAsync(url, text, type == "text/markdown", cancellation).ConfigureAwait(false);
     }

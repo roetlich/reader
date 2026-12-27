@@ -73,6 +73,7 @@ public partial class SettingsView : UserControl
         AnalogSwitch.IsChecked = settings.AnalogSpeed;
         HoldSwitch.IsChecked = settings.HoldToRead;
         TimingSwitch.IsChecked = settings.AdaptiveTiming;
+        ShortPhrasesSwitch.IsChecked = settings.ShortPhrases;
         HighlightSwitch.IsChecked = settings.HighlightFocus;
         DefinitionsSwitch.IsChecked = settings.Definitions;
         SidePicker.SelectedIndex = (int)settings.LandscapeControls;
@@ -94,6 +95,7 @@ public partial class SettingsView : UserControl
         AnalogSpeed = AnalogSwitch.IsChecked == true,
         HoldToRead = HoldSwitch.IsChecked == true,
         AdaptiveTiming = TimingSwitch.IsChecked == true,
+        ShortPhrases = ShortPhrasesSwitch.IsChecked == true,
         HighlightFocus = HighlightSwitch.IsChecked == true,
         Definitions = DefinitionsSwitch.IsChecked == true,
         MotionCues = MotionSwitch.IsChecked == true,

@@ -18,6 +18,7 @@ public sealed class IntegrationTests
             var store = new FileSettingsStore(root.FullName);
             var file = Path.Combine(root.FullName, "settings.json");
             Assert.True(store.Load().HoldToRead);
+            Assert.False(store.Load().ShortPhrases);
             Assert.Contains("\"holdToRead\": true", File.ReadAllText(file));
             File.WriteAllText(file, "{\n // slower study\n \"wordsPerMinute\": 1, \"landscapeControls\": \"left\", }");
             var expected = new ReaderSettings(WordsPerMinute: 75, LandscapeControls: ControlSide.Left);
@@ -31,7 +32,8 @@ public sealed class IntegrationTests
                 Font = ReaderFont.OpenDyslexic,
                 WordScale = 130,
                 SeamlessReading = false,
-                AnalogSpeed = false
+                AnalogSpeed = false,
+                ShortPhrases = true
             };
             Assert.True(store.Save(next));
             Assert.Equal(next, new FileSettingsStore(root.FullName).Load());

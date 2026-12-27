@@ -702,6 +702,8 @@ public sealed partial class ReaderEndToEndTests
         app.Window.TouchEnd(finger, play);
 
         app.Tap("SettingsButton");
+        app.Get<ScrollViewer>("SettingsScroll").ScrollToEnd();
+        Dispatcher.UIThread.RunJobs();
         app.Tap("MotionSwitch");
         app.Tap("SaveButton");
         Assert.Null(sensor.Report);
